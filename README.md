@@ -12,7 +12,7 @@ You need Claude Code 2.1 or newer, and for the agents themselves `pip install ce
 **From GitHub**
 
 ```
-/plugin marketplace add upalinski/cere-plugins
+/plugin marketplace add Cerebellum-Network/plugin
 /plugin install cere@cere
 ```
 
