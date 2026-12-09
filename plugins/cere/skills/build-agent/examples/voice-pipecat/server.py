@@ -3,6 +3,8 @@
 Pipecat 1.18 pipeline: FastAPI WebSocket transport -> Silero VAD (in the user aggregator) -> OpenAI-style
 segmented STT (Cere parakeet) -> LLM (Cere glm) -> JSON text frames back. No TTS: Cere serves none.
 
+GET / serves index.html, a browser client (microphone in, transcript and reply out).
+
 Wire protocol on ws://HOST:PORT/ws
   client -> server   binary: raw PCM16 little-endian mono 16 kHz, any chunk size (100 ms is typical)
                      text:   {"type": "end"}   flush now: the server pads 1.2 s of silence so VAD closes the turn
@@ -12,9 +14,11 @@ Wire protocol on ws://HOST:PORT/ws
 
 import json
 import os
+from pathlib import Path
 
 import uvicorn
 from fastapi import FastAPI, WebSocket
+from fastapi.responses import FileResponse
 from loguru import logger
 from pipecat.audio.vad.silero import SileroVADAnalyzer
 from pipecat.audio.vad.vad_analyzer import VADParams
@@ -41,7 +45,7 @@ from pipecat.turns.user_turn_strategies import UserTurnStrategies
 from pipecat.workers.runner import WorkerRunner
 
 PORT = int(os.environ.get("PORT", "8765"))
-BASE_URL = os.environ.get("OPENAI_BASE_URL", "https://inference-gateway.compute.dev.ddcdragon.com/openai/v1")
+BASE_URL = os.environ["OPENAI_BASE_URL"]  # set by the driver: https://inference-gateway.<domain>/openai/v1
 API_KEY = os.environ.get("OPENAI_API_KEY", "placeholder")  # the egress proxy injects the real key
 LLM_MODEL = os.environ.get("MODEL", "glm-5.3-flash")
 STT_MODEL = os.environ.get("STT_MODEL", "parakeet-tdt-0.6b-v3")
@@ -77,6 +81,12 @@ app = FastAPI()
 @app.get("/health")
 async def health():
     return {"ok": True}
+
+
+@app.get("/")
+async def page():
+    """The browser client: open https://8765-<sandbox id>.sbx.<domain>/?sbx_token=... and talk."""
+    return FileResponse(Path(__file__).with_name("index.html"))
 
 
 @app.websocket("/ws")
