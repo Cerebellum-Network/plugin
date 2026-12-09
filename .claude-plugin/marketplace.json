@@ -1,0 +1,9 @@
+{
+  "name": "cere",
+  "owner": { "name": "Cere Network" },
+  "metadata": { "description": "Claude Code plugins for Cere: build agents and apps on Cere sandboxes, inference and storage, and hand tasks off to agents running in Cere sandboxes." },
+  "plugins": [
+    { "name": "cere", "source": "./plugins/cere", "description": "Build agents and apps on Cere sandboxes, inference and storage." },
+    { "name": "cere-handoff", "source": "./plugins/cere-handoff", "description": "Hand tasks off to agents running in your Cere sandboxes: coding, research, motion design." }
+  ]
+}
