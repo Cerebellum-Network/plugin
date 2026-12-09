@@ -62,11 +62,12 @@ jobs:
       - name: Hook tests
         run: python3 plugins/cere/hooks/test_guard.py
 
-      - name: Hooks run on the oldest supported Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.9"
-      - run: python3 plugins/cere/hooks/test_guard.py && echo '{}' | CERE_NO_UPDATE_CHECK=1 python3 plugins/cere/hooks/check_versions.py
+      - name: Hooks run on the oldest supported Python (3.9, via uv)
+        run: |
+          set -euo pipefail
+          pip install -q uv
+          uv run --no-project --python 3.9 python plugins/cere/hooks/test_guard.py
+          echo '{}' | CERE_NO_UPDATE_CHECK=1 uv run --no-project --python 3.9 python plugins/cere/hooks/check_versions.py
 
       - name: No private or dead links
         run: python3 scripts/check_links.py
