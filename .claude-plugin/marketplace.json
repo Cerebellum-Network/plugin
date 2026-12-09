@@ -1,9 +1,17 @@
 {
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
   "name": "cere",
   "owner": { "name": "Cere Network" },
-  "metadata": { "description": "Claude Code plugins for Cere: build agents and apps on Cere sandboxes, inference and storage, and hand tasks off to agents running in Cere sandboxes." },
+  "metadata": {
+    "description": "The Cere plugin for Claude Code: build agents and apps that run on Cere sandboxes, inference and storage."
+  },
   "plugins": [
-    { "name": "cere", "source": "./plugins/cere", "description": "Build agents and apps on Cere sandboxes, inference and storage." },
-    { "name": "cere-handoff", "source": "./plugins/cere-handoff", "description": "Hand tasks off to agents running in your Cere sandboxes: coding, research, motion design." }
+    {
+      "name": "cere",
+      "source": "./plugins/cere",
+      "description": "Build, deploy and verify agents and apps on Cere sandboxes, inference and storage.",
+      "category": "development",
+      "version": "0.1.0"
+    }
   ]
 }

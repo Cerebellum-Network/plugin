@@ -1,0 +1,13 @@
+{
+  "name": "cere-mastra-agent",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "mastra build", "start": "node .mastra/output/index.mjs" },
+  "dependencies": {
+    "@mastra/core": "1.88.0",
+    "@ai-sdk/openai-compatible": "3.0.103",
+    "zod": "4.1.12"
+  },
+  "devDependencies": { "mastra": "1.42.0" },
+  "engines": { "node": ">=22.13.0" }
+}

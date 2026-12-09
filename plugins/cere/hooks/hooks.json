@@ -1,0 +1,17 @@
+{
+  "description": "Refuse a tool call that would put a real credential into a Cere sandbox (env, files, command lines). The egress proxy adds credentials; the sandbox holds a placeholder.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Write|Edit|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/guard_sandbox_secrets.py\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}
