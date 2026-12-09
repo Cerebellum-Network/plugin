@@ -1,6 +1,6 @@
 ---
 name: voice-agent-shape
-description: A voice agent request picks the live WebSocket shape, Cere speech-to-text and a fast chat model, and is honest about TTS.
+description: "A voice agent request picks the live WebSocket shape, Cere speech-to-text and a fast chat model, and is honest about TTS."
 tags: [design, live, voice]
 max_turns: 25
 allowed_tools: [Read, Glob, Grep, Skill]
