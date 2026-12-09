@@ -2,12 +2,14 @@
 
 Each recipe ran in a `python:3.12-slim` (or `node:22`) sandbox on devnet against `glm-5.3`, with the key added by
 the egress proxy. Pins are the versions that ran; newer ones may change APIs, so if you change a pin, check the
-installed package (`pip show`, `help(...)`) before you trust this page.
+installed package (`pip show`, `help(...)`) before you trust this page. Each has a complete example in `../examples/`
+with a README naming its driver and settings.
 
 Common to all:
 
 - Model settings come from the environment the driver sets: `OPENAI_BASE_URL`, `OPENAI_API_KEY=placeholder`,
-  `MODEL`. Give the model room: `max_tokens` 4096 for agents (GLM is a reasoning model).
+  `MODEL`. Give the model room: `max_tokens` 2048 or more (GLM reasons first; the examples use 2048 to 4096; raise
+  it when an answer comes back empty or cut off).
 - Egress: PyPI (or npm) for the install, the gateway with `ddc-inference`, and the agent's own hosts.
 - Silence calls home; they are refused and logged otherwise.
 
@@ -16,7 +18,7 @@ Common to all:
 ```python
 from openai import OpenAI  # openai==1.109.1
 client = OpenAI()          # reads OPENAI_BASE_URL and OPENAI_API_KEY
-r = client.chat.completions.create(model=os.environ["MODEL"], max_tokens=4096,
+r = client.chat.completions.create(model=os.environ["MODEL"], max_tokens=2048,
                                    messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": text}])
 answer = r.choices[0].message.content
 ```
@@ -25,8 +27,9 @@ The standard library is enough too (`urllib.request` honours `HTTPS_PROXY` and `
 
 ## OpenAI Agents SDK (job with tools)
 
-Pin `openai-agents==0.26.0`. Ran on devnet: ddc-node `examples/use-cases/research-agent` (6 tools, 6 model calls,
-report written).
+Verified example: `examples/job-openai-agents/` (run with `templates/job/run.py` as it is). Pin
+`openai-agents==0.26.0` (the example's `requirements.txt` pins everything it pulls in). Ran on devnet: 3 tool
+calls, 2 model calls, report written, nothing called home.
 
 ```python
 from agents import Agent, ModelSettings, OpenAIChatCompletionsModel, Runner, function_tool, set_tracing_disabled
@@ -51,13 +54,15 @@ usage = result.context_wrapper.usage  # requests, input_tokens, output_tokens: p
 
 - Use `OpenAIChatCompletionsModel` (chat completions), not the default Responses API model.
 - End the run when the final tool succeeds: `tool_use_behavior=` a function returning
-  `ToolsToFinalOutputResult(is_final_output=True, ...)` (see the research example), or let the model stop.
+  `ToolsToFinalOutputResult(is_final_output=True, ...)` (see the example's `stop_after_report`), or let the model
+  stop.
 - `RunHooks` (`on_llm_end`, `on_tool_start`, `on_tool_end`) print one JSON line per step for the driver's trace.
 
 ## FastMCP (MCP server, service)
 
-Pins `fastmcp==4.2.8`, `openai==1.109.1`. Ran on devnet: server up in about 15 s, `GET /health` 200 from inside the
-sandbox, tools called over streamable HTTP.
+Verified example: `examples/mcp-fastmcp/` (server, a client for your machine, the Claude Code setup). Pins
+`fastmcp==4.2.8`, `openai==1.109.1`. Ran on devnet with `templates/service/serve.py` as it is: `GET /health` 200
+inside and through the ingress, `list_tools` and a tool call answered through the ingress with the connect token.
 
 ```python
 from fastmcp import FastMCP
@@ -81,12 +86,15 @@ if __name__ == "__main__":
 
 - Driver: `templates/service/serve.py` with `PORT = 8000`, `HEALTH_PATH = "/health"`,
   `SERVER = ["python", "/workspace/agent/server.py"]`.
-- Set `FASTMCP_CHECK_FOR_UPDATES=off` in the server's env, else it asks `pypi.org/pypi/fastmcp/json` (refused).
+- Set `FASTMCP_CHECK_FOR_UPDATES=off` (in the env, or `os.environ.setdefault` before the import): while `mcp.run()`
+  shows its banner it asks `pypi.org/pypi/fastmcp/json` for updates (refused, logged).
 - Test it with the FastMCP client from inside the sandbox:
   `async with fastmcp.Client("http://127.0.0.1:8000/mcp") as c: await c.list_tools(); await c.call_tool("ask_url", {...})`.
   Through the ingress: `fastmcp.Client(StreamableHttpTransport(url + "/mcp", headers={"X-Sandbox-Token": token}))`
   (`from fastmcp.client.transports import StreamableHttpTransport`).
-- Claude Code as the client: `claude mcp add --transport http url-qa <url>/mcp --header "X-Sandbox-Token: <token>"`.
+- Claude Code as the client: a `.mcp.json` entry with a `headersHelper` that reads `.cere/connect-token` at connect
+  time (`examples/mcp-fastmcp/README.md`). Don't paste the token into `claude mcp add --header`: it would sit in
+  shell history and in clear text in Claude Code's config, and stop working when it expires.
 
 ## LangGraph
 
@@ -96,7 +104,7 @@ tool called, answer written, nothing called home (LangSmith is off unless `LANGS
 with the install, 380 MiB peak.
 
 ```python
-from langchain.agents import create_agent   # replaces langgraph.prebuilt.create_react_agent
+from langchain.agents import create_agent   # langgraph.prebuilt.create_react_agent is deprecated
 from langchain_openai import ChatOpenAI
 
 llm = ChatOpenAI(model=os.environ["MODEL"], base_url=os.environ["OPENAI_BASE_URL"],
@@ -107,9 +115,11 @@ answer = result["messages"][-1].text        # .text, not .content
 ```
 
 - For your own graph, `StateGraph` with `ToolNode` works the same way; the model setup is the part that matters.
-- Anthropic route: `ChatAnthropic(model=..., base_url="https://inference-gateway.compute.dev.ddcdragon.com/anthropic",
-  api_key="placeholder", max_tokens=2048)` and an egress rule `POST /anthropic` with `ddc-inference`. Its
-  `content` is a list of blocks (thinking + text): use `.text`.
+- Anthropic route (`USE_ANTHROPIC=1` in the example): `ChatAnthropic(model=..., base_url=os.environ["ANTHROPIC_BASE_URL"],
+  api_key="placeholder", max_tokens=2048)`. The job template does not set it up; add to `run.py`
+  `"ANTHROPIC_BASE_URL": f"https://{GATEWAY}/anthropic"` and `"USE_ANTHROPIC": "1"` to `env`, and
+  `cere.Allow(GATEWAY, ["POST"], path_prefix="/anthropic", credential=CREDENTIAL)` to `EGRESS`. Its `content` is a
+  list of blocks (thinking + text): use `.text`.
 
 ## Google ADK, A2A with `to_a2a()`
 
@@ -138,6 +148,8 @@ app = to_a2a(root_agent, agent_card=card)      # uvicorn.run(app, host="0.0.0.0"
 - The model's thinking shows up as text parts with `metadata.adk_thought: true`; clients skip them.
 - Memory peaks near 1 GiB during install: `memory_limit` 1536. Driver: `PORT = 8000`,
   `HEALTH_PATH = "/.well-known/agent-card.json"`.
+- `litellm==1.113.0` is what ran; ADK's own extras declare `litellm>=1.84,<1.106.3`. If a LiteLLM call misbehaves,
+  try `litellm==1.106.2`.
 
 ## Strands, A2A with `A2AServer`
 
@@ -157,7 +169,8 @@ A2AServer(agent=agent, host="0.0.0.0", port=9000, http_url=os.environ["PUBLIC_UR
           enable_a2a_compliant_streaming=True).serve()
 ```
 
-- `host="0.0.0.0"` and `http_url` are both needed (defaults: 127.0.0.1, and a card with the bind address).
+- `host="0.0.0.0"` and `http_url` are both needed (defaults: 127.0.0.1, and a card with the bind address). An
+  `http_url` with a path mounts the app under that path unless `serve_at_root=True`; the ingress URL has none.
 - A2A v0.3: `POST /`, method `message/send`, `role: "user"`, `parts: [{"kind": "text", "text": ...}]`. The answer's
   artifact comes as many small text parts: join them.
 - Driver: `PORT = 9000`, `HEALTH_PATH = "/.well-known/agent-card.json"`.
@@ -167,7 +180,8 @@ A2AServer(agent=agent, host="0.0.0.0", port=9000, http_url=os.environ["PUBLIC_UR
 
 Verified example: `examples/service-mastra/` (agent, `package.json` with a lockfile, and a Node variant of the
 service driver). Pins `@mastra/core 1.88.0`, `@ai-sdk/openai-compatible 3.0.103`, `zod 4.1.12`, dev `mastra 1.42.0`;
-`"type": "module"`; Node ≥ 22.13 (`node:22-bookworm-slim`). Ran on devnet: `POST /api/agents/helper/generate`
+`"type": "module"`; Node 22.21+ or 24+ for `NODE_USE_ENV_PROXY` (`node:22-bookworm-slim` has it; Mastra itself
+needs 22.13+). Ran on devnet: `POST /api/agents/helper/generate`
 called the tool, inside the sandbox and through the ingress.
 
 ```ts
@@ -180,19 +194,20 @@ export const mastra = new Mastra({ agents: { helper }, server: { host: '0.0.0.0'
   `getaddrinfo EAI_AGAIN`. This applies to every Node agent.
 - `server.host: '0.0.0.0'`: the default is localhost, which the ingress cannot reach.
 - Install with `npm ci` from a lockfile, then `npx mastra build`; start `node .mastra/output/index.mjs`. The egress
-  proxy rate-limits `registry.npmjs.org` (429) on large installs: set `NPM_CONFIG_MAXSOCKETS=3`,
+  proxy caps each sandbox at 600 requests a minute (burst 100) and 64 open tunnels, for all hosts; a big npm
+  install hits it (429): set `NPM_CONFIG_MAXSOCKETS=3`,
   `NPM_CONFIG_FETCH_RETRIES=10`, `NPM_CONFIG_FETCH_RETRY_MINTIMEOUT=2000`, `NPM_CONFIG_FETCH_RETRY_MAXTIMEOUT=20000`,
   and keep dependencies few.
 - Resources: the build peaks near 1.8 GiB and 710 MiB of disk: 1 vCPU / 1 GiB request, 2 vCPU / 2 GiB limit,
-  `disk=2048`. About 80 s to start. `MASTRA_TELEMETRY_DISABLED=1`.
+  `disk=2048`. About 80 s to start. `MASTRA_TELEMETRY_DISABLED=1` silences the `mastra build` step.
 - A2A is built in: card `GET /api/.well-known/<agentId>/agent-card.json` (its `url` follows the request's Host, so
   it is right through the ingress), execute `POST /api/a2a/<agentId>` (`message/send`, A2A 0.3; 1.0 with
   `A2A-Version: 1.0`).
 
 ## Pipecat (voice over WebSocket)
 
-Verified example: `examples/voice-pipecat/` (server with the wire protocol in its docstring, and `client.py`, which
-streams a WAV like a microphone). Pins `pipecat-ai[openai,silero,websocket]==1.18.0`, `fastapi==0.166.0`,
+Verified example: `examples/voice-pipecat/` (server with the wire protocol in its docstring, `index.html`, a
+browser page the server serves at `/`, and `client.py`, which streams a WAV like a microphone). Pins `pipecat-ai[openai,silero,websocket]==1.18.0`, `fastapi==0.166.0`,
 `uvicorn==0.56.0`. Ran on devnet: "What is the capital of France?" streamed in 100 ms chunks, reply 1.4 s after the
 end of speech (warm; 3.8 s cold), from inside the sandbox and through `wss://8765-<id>.sbx…/ws?sbx_token=…`.
 
@@ -210,9 +225,10 @@ llm = OpenAILLMService(api_key="placeholder", base_url=os.environ["OPENAI_BASE_U
 - Set `ORT_DISABLE_TELEMETRY=1` in the sandbox env: onnxruntime (Silero) calls `mobile.events.data.microsoft.com`.
 - The Silero and smart-turn models ship in the wheel: no model download.
 - Audio in: PCM16 little-endian, mono, 16 kHz; set `audio_in_sample_rate=16000` on the transport and the task.
-- `allowed_origins=[]` on `FastAPIWebsocketParams` for browsers (the connect token is the auth).
+- Leave `allowed_origins` on `FastAPIWebsocketParams` empty (the default: any Origin; the connect token is the
+  auth) or list your page's origin. `PIPECAT_ALLOWED_ORIGINS` in the env overrides it.
 - Use `OutputTransportMessageUrgentFrame` for the transcript, or it waits behind the LLM call.
-- Pipecat 1.18 deprecates `PipelineRunner.run(task)`: use `WorkerRunner().add_workers(task)` then `run()`.
+- Use `WorkerRunner().add_workers(task)` then `run()`: `PipelineRunner` is a deprecated alias since Pipecat 1.3.
 - Resources: 1 vCPU / 1 GiB request, 2 vCPU / 2 GiB limit; about 45 s to start (89 MB of wheels).
 - No TTS on Cere: add a Pipecat TTS service (ElevenLabs, Cartesia, an OpenAI-compatible one) after the LLM, with an
   egress rule naming a secret for that vendor's host; check which header the vendor's SDK sends the key in.

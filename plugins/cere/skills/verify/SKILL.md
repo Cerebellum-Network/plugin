@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Prove that an agent or app on Cere really ran and behaved - from the platform's own records, not the agent's output - and leave nothing running. Reads the sandbox (status, exit reason, node, image), the egress log and summary (hosts reached, credential added by the proxy, refused requests), billed usage, retained files, a service's answer through the ingress, and model token use. Use when someone asks "did it work", "prove it", "show me the trace", "what did it cost", "what did it call", "is anything still running", or after a deploy.
+description: Prove that an agent or app on Cere really ran and behaved - from the platform's own records, not the agent's output - and leave nothing running. Reads the Cere sandbox (status, exit reason, node, image), the egress log and summary (hosts reached, credential added by the proxy, refused requests), billed usage, retained files, a service's answer through the sandbox ingress, and model token use. Use when someone asks about a run on Cere or a Cere sandbox (sb-...): "did my Cere agent work", "prove it ran on Cere", "what did the sandbox call", "what did that Cere run cost", "is anything still running on Cere", or right after you deployed to Cere. Not for test runs, CI jobs or deploys elsewhere.
 ---
 
 # Verify a run on Cere
@@ -18,7 +18,7 @@ missing.
 | Was the model key added by the proxy, not held by the sandbox? | the summary's `by_credential`: `ddc-inference` on N requests to the gateway; and `cere --json sandbox get ID` → `env_keys` holds no secret-looking name with a real value (values are never returned; check the driver's `env=`) | same |
 | What did it cost? | `cere usage --sandbox ID`, `cere usage summary --label app=X` (billed CPU-s and GiB-s, request + burst) | `cere.usage.summary(sandbox_id=ID)["totals"]` |
 | Model tokens? | from the agent's own output (`usage` of each model call); sandbox usage does not include them | |
-| Does the service answer? | the client call through `https://<port>-<id>.sbx.compute.dev.ddcdragon.com` with the connect token; else from inside the sandbox | `serve.py status` |
+| Does the service answer? | the client call through `https://<port>-<id>.sbx.<domain>` with the connect token; else from inside the sandbox | `serve.py status` |
 | Anything left running? | `cere sandbox list --status running` | `cere.Sandbox.list(status="running")` |
 
 Notes:
@@ -34,8 +34,8 @@ Notes:
 ## Report format
 
 ```
-sandbox   sb-... on node 1f50f145..., python:3.12-slim, 77 s, terminated by API: job succeeded
-output    runs/sb-.../report.md (4,990 bytes), retained until 2026-12-10T19:55Z
+sandbox   sb-01... on node <node id>, python:3.12-slim, 77 s, terminated by API: job succeeded
+output    runs/sb-01.../report.md (4,990 bytes), retained until <time>
 egress    126 requests, 124 allowed, 2 refused (gvisor.dev, firecracker-microvm.github.io: not in the rules)
           inference-gateway: 6 requests, credential ddc-inference added by the proxy on 6
 usage     billed 46.2 CPU-s, 38.4 GiB-s (request 38.4 + burst 7.7 CPU-s)

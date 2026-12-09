@@ -1,17 +1,18 @@
 ---
 name: build-agent
-description: Build an agent or app that runs on Cere, deploy it to a Cere sandbox, run it and prove it works. Use when someone asks to build, make, create, port or deploy an agent, bot, assistant, worker, job, pipeline, MCP server, A2A agent, API service, voice or audio agent "on Cere", "on DDC", "in a Cere sandbox" or "with Cere inference", or names a framework (OpenAI Agents SDK, LangGraph, Google ADK, Strands, Mastra, FastMCP, Pipecat) together with Cere.
+description: Build an agent or app, deploy it to a Cere sandbox, run it and prove it works. Use when someone asks to build, make, create, port or deploy an agent, bot, assistant, worker, job, pipeline, MCP server, A2A agent, API service, webhook receiver, voice or audio agent on Cere ("on Cere", "on DDC", "in a Cere sandbox", "with Cere inference", or a framework named together with Cere). Also use for a plain request to build a new agent from scratch ("build me an agent that ...") when the person names no other platform, cloud or host and is not asking to change existing code. Not for adding an agent to an existing app, or for building on another platform.
 ---
 
 # Build an agent on Cere
 
 You build the agent, deploy it to a Cere sandbox, run it and show the proof. Finish the loop yourself: an agent
-that was written but never ran on Cere is not done.
+that was written but never ran on Cere is not done. If the request did not name Cere, say in one line that you
+are building it to run on Cere (this plugin's platform) before you start.
 
 **Prefer retrieval.** Flags and fields change. Check `cere <command> --help`, the SDK's docstrings
-(`python -c "import cere; help(cere.Sandbox.create)"`) and the docs index
-https://docs.compute.dev.ddcdragon.com/llms.txt (fetch single pages as `<path>.md`). When this skill and the
-CLI disagree, trust the CLI.
+(`python -c "import cere; help(cere.Sandbox.create)"`) and the docs index `https://docs.<domain>/llms.txt` (fetch
+single pages as `<path>.md`). Hosts, the network and versions: [../sandboxes/references/network.md](../sandboxes/references/network.md).
+When this skill and the CLI disagree, trust the CLI.
 
 ## 1. Preflight (once per session)
 
@@ -19,17 +20,20 @@ Run these and fix what fails before writing code:
 
 ```sh
 cere version                     # 0.1.18 or newer; an older cere on PATH is a common trap
-cere whoami                      # bucket and login expiry; never print the token
+cere whoami                      # api (the network), bucket, login expiry; never print the token
 cere secret list                 # need ddc-inference (the model key the egress proxy adds)
 cere limits                      # free sandbox slots
 ```
 
-- No `cere`, or older than 0.1.18: `python3 -m venv .venv && .venv/bin/pip install cere==0.1.18`, then use
+- No `cere`, or older than 0.1.18: `python3 -m venv .venv && .venv/bin/pip install -U cere`, then use
   `.venv/bin/cere` and `.venv/bin/python`.
 - Not logged in, or the login expired: ask the user to run `cere login` (it opens a browser). Don't try to log in
   for them.
 - No `ddc-inference`, or it was stored before the last login: `cere secret set ddc-inference --from-login`. It
   stores the login token in the egress proxy, bound to the inference host. It is safe to run; it prints no value.
+- **Balance.** The CLI has no balance command. Sandboxes and model calls are paid from the account's deposit
+  (Developer Console › Billing). For a new account, ask the user to check it there before you build. If a create
+  answers `403 insufficient_balance`, stop and tell the user to top up; don't retry.
 
 ## 2. Pick the shape
 
@@ -41,34 +45,34 @@ cere limits                      # free sandbox slots
 | "Claude Code with this prompt and these tools", no custom code | **agent definition** (experimental `cere agent run`) | docs: `/experimental/agents.md` |
 
 Ambiguous? Pick the simplest shape that satisfies the request, say which you picked and why in one line, and go
-on. Details, timeouts and auth per shape: [references/shapes.md](references/shapes.md).
+on. Details, timeouts, auth, schedules, images and webhooks per shape: [references/shapes.md](references/shapes.md).
 
 ## 3. Pick the framework
 
 Use a known framework when it removes code; use none when one model call does the job. We ship no framework.
 
-| Need | Use |
-|---|---|
-| a tool-using agent in Python, run as a job | OpenAI Agents SDK |
-| a stateful graph, branches, retries | LangGraph |
-| an A2A agent | Google ADK `to_a2a()` or Strands `A2AServer` |
-| an MCP server | FastMCP |
-| TypeScript | Mastra |
-| voice or audio over WebSocket | Pipecat, or a plain FastAPI WebSocket |
+| Need | Use | Example to start from |
+|---|---|---|
+| a tool-using agent in Python, run as a job | OpenAI Agents SDK | `examples/job-openai-agents/` |
+| a stateful graph, branches, retries | LangGraph | `examples/job-langgraph/` |
+| an HTTP API | FastAPI (or the standard library) | `examples/http-fastapi/` |
+| an MCP server | FastMCP | `examples/mcp-fastmcp/` |
+| an A2A agent | Google ADK `to_a2a()` or Strands `A2AServer` | `examples/a2a-adk/`, `examples/a2a-strands/` |
+| TypeScript | Mastra | `examples/service-mastra/` (Node, with its own driver) |
+| voice or audio over WebSocket | Pipecat, or a plain FastAPI WebSocket | `examples/voice-pipecat/` (with a browser page) |
 
-Each recipe, with versions verified on Cere and its gotchas: [references/frameworks.md](references/frameworks.md).
-Complete agents that ran on Cere, to start from: `examples/job-langgraph/`, `examples/a2a-adk/`,
-`examples/a2a-strands/`, `examples/service-mastra/` (Node, with its own driver), `examples/voice-pipecat/`.
-The recipes say which framework calls home and how to silence it (a refused call is harmless but shows in the log).
+The examples are in this skill's folder (`${CLAUDE_SKILL_DIR}/examples/`); each has a README that says which driver
+and settings it runs with. Each recipe, with versions verified on Cere and its gotchas:
+[references/frameworks.md](references/frameworks.md). The recipes say which framework calls home and how to silence
+it (a refused call is harmless but shows in the log).
 
 ## 4. Write the project
 
 Lay it out as [references/project-layout.md](references/project-layout.md) says: `agent/` is what runs in the
 sandbox, `run.py` (job) or `serve.py` (service) is the driver that runs on the developer's machine. Copy the driver
-from `templates/` in this skill's base directory (`templates/job/run.py`, `templates/service/serve.py`) and edit
-its settings block: `APP`, `IMAGE`, `ENTRY` or `SERVER`, `PORT`, `HEALTH_PATH`, `EGRESS`, resources and timeouts.
-Both were run on Cere as they are; change their steps only when the agent needs it (an npm install, a second
-port).
+from `${CLAUDE_SKILL_DIR}/templates/job/run.py` or `${CLAUDE_SKILL_DIR}/templates/service/serve.py` and edit its
+settings block: `APP`, `IMAGE`, `ENTRY` or `SERVER`, `PORT`, `HEALTH_PATH`, `EGRESS`, resources and timeouts. Both
+were run on Cere as they are; change their steps only when the agent needs it (an npm install, a second port).
 
 Rules that hold for every agent:
 
@@ -76,14 +80,17 @@ Rules that hold for every agent:
   checked into the project. Code in the sandbox uses `api_key="placeholder"` and the egress rule names the
   credential (`credential="ddc-inference"`); the proxy sets `Authorization` on the way out. A third-party key
   (GitHub, Slack, a TTS vendor) becomes a secret too: [../sandboxes/references/egress-and-secrets.md](../sandboxes/references/egress-and-secrets.md).
-  Never read the cere login token into code, env or files that reach a sandbox.
-- **Egress is deny-all.** List every host the agent calls, with methods and a path prefix as narrow as it needs.
-  PyPI needs `pypi.org GET /simple/` and `files.pythonhosted.org GET /packages/`; npm needs
-  `registry.npmjs.org GET`. When the agent must reach hosts nobody can list (pasted URLs, web research), use the
-  any-host rule `{"host": "*", "methods": ["GET"]}` (live on devnet; no credential on it, keep the model rule
-  beside it): [../sandboxes/references/egress-and-secrets.md](../sandboxes/references/egress-and-secrets.md#any-public-host).
-- **The model is a reasoning model.** `glm-5.3` and `glm-5.3-flash` think before they answer: give
-  `max_tokens` 1024 or more, or `content` comes back empty. Details: the `inference` skill.
+  Never read the cere login token into code, env or files that reach a sandbox. A key for a local run stays in
+  the developer's shell environment, never in a file under `agent/` (the drivers refuse to upload `.env`, `*.pem`,
+  `*.key`, `secrets*.json` and the like anyway).
+- **Egress is deny-all.** List every host the agent calls, with methods and a path prefix as narrow as it needs:
+  the rule sets are in [../sandboxes/references/egress-and-secrets.md](../sandboxes/references/egress-and-secrets.md).
+  When the agent must reach hosts nobody can list (pasted URLs, web research), use the any-host rule
+  `{"host": "*", "methods": ["GET"]}` and keep the model rule beside it (same page, "Any public host").
+- **Models.** List them, don't assume: `GET https://inference-gateway.<domain>/api/v1/models` (public) gives each
+  `name` and whether it is `available`; report only those two. Default to `glm-5.3` for agents and `glm-5.3-flash`
+  for latency, if listed as available. They reason before they answer: give `max_tokens` 2048 or more (4096 for
+  agents that call tools), or `content` comes back empty. Details: [../inference/SKILL.md](../inference/SKILL.md).
 - **Pin dependency versions** that you saw install; `pip install` without pins drifts.
 - **Every sandbox has a timeout** and the driver terminates it in a `finally`. A service gets an explicit
   `--minutes` and a `down` command.
@@ -92,9 +99,10 @@ Rules that hold for every agent:
 
 1. Run the driver: `python run.py "<input>"` or `python serve.py up`. Read its trace; fix and re-run until it
    succeeds. Typical failures and fixes: [../sandboxes/references/troubleshooting.md](../sandboxes/references/troubleshooting.md).
-2. For a service, call it the way its client will: MCP `initialize` + `tools/call`, A2A card + `message/send`,
-   HTTP request, WebSocket session. Through the ingress URL with the connect token; if the ingress does not relay
-   (see shapes.md), call it from inside the sandbox and say so.
+2. For a service, call it the way its client will: MCP `initialize` + `tools/call`; A2A card + `message/send`
+   (A2A 0.3, Strands, Mastra) or `SendMessage` with header `A2A-Version: 1.0` (ADK); an HTTP request; a WebSocket
+   session. Through the ingress URL with the connect token; if the ingress does not relay (see shapes.md), call it
+   from inside the sandbox and say so.
 3. Prove it with the platform's own records, not the agent's word: the `verify` skill. At minimum: sandbox id
    and exit reason, the egress summary (requests per host, the credential added, anything refused) and billed
    usage. The job template prints all of these and saves `runs/<sandbox id>/proof.json`.
