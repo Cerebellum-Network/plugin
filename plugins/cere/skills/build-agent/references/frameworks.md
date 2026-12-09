@@ -179,7 +179,8 @@ A2AServer(agent=agent, host="0.0.0.0", port=9000, http_url=os.environ["PUBLIC_UR
 ## Mastra (TypeScript)
 
 Verified example: `examples/service-mastra/` (agent, `package.json` with a lockfile, and a Node variant of the
-service driver). Pins `@mastra/core 1.88.0`, `@ai-sdk/openai-compatible 3.0.103`, `zod 4.1.12`, dev `mastra 1.42.0`;
+service driver). Pins `@mastra/core 1.88.0`, `@ai-sdk/openai-compatible 3.0.103`, `zod 4.6.7`, dev `mastra 1.42.0` (`overrides` lift
+`tar` and `minimatch` in the build tool's dependencies to patched versions; `npm audit` is clean);
 `"type": "module"`; Node 22.21+ or 24+ for `NODE_USE_ENV_PROXY` (`node:22-bookworm-slim` has it; Mastra itself
 needs 22.13+). Ran on devnet: `POST /api/agents/helper/generate`
 called the tool, inside the sandbox and through the ingress.

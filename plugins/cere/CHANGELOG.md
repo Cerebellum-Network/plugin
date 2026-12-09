@@ -21,6 +21,8 @@
   proposed), the S3 credential path, port 80 under `*`, models read from `/api/v1/models`, A2A method names. New:
   schedules from cron or CI, agents as images, webhook receivers, agent-scoped secrets, a balance check.
 - Evals: trigger scenarios, positive and negative.
+- Mastra example: `zod` 4.6.7 and `overrides` for `tar` 8.1.6 and `minimatch` 11.0.12 (clears the 25 Dependabot
+  alerts; `npm audit` finds none). Ran again on devnet.
 
 ## 0.1.0
 
