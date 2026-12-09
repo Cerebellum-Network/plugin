@@ -47,5 +47,7 @@ The design scenarios run under `claude plugin eval` (no network needed):
 claude plugin eval plugins/cere --tag design --tag sandboxes --tag verify --tag storage --runs 1 --ablation none
 ```
 
+It needs git 2.31 or newer on `PATH`. Last run (0.1.0): all six design scenarios scored 1.00.
+
 The devnet scenarios need network access and Bash, which the eval's sandbox may not give; run them headless as
 above. Results go to `evals/results/` (ignored by git).
