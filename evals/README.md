@@ -45,7 +45,7 @@ plugin loaded:
 
 ```sh
 mkdir -p /tmp/cere-eval && cd /tmp/cere-eval
-claude -p "$(sed '1,/^---$/{/^---$/!d}; 1,/^---$/d' ../path/to/evals/github-issue-triage-job/prompt.md)" \
+claude -p "$(awk 'n == 2; /^---$/ {n++}' ../path/to/evals/github-issue-triage-job/prompt.md)" \
   --plugin-dir <repo> --permission-mode bypassPermissions \
   --output-format stream-json --verbose > transcript.jsonl
 ```

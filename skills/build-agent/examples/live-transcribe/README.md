@@ -42,9 +42,11 @@ How it works, and what to change:
 - **Utterances** end after 600 ms of silence, or at 15 s, which keeps each request small (15 s is 640 KB once
   base64-encoded; requests of 2.4 MB worked from a sandbox).
 - **Who spoke when** is per line: each line's middle 3 s gets a voice embedding (lines under 1 s get none, so their
-  speaker is `null`), and lines whose voices are alike (cosine 0.5 or more) are one speaker. For speakers who talk
-  over each other within one line, add `pyannote-segmentation-3.0` (who speaks in each 17 ms frame); its input is in
-  `../../../inference/references/models.md`.
+  speaker is `null`), and lines whose voices are alike are one speaker: average-linkage clustering at cosine 0.6, so
+  the result does not depend on the order of the lines. On devnet, one voice scored 0.67 to 0.92 with itself, two
+  similar voices 0.45 to 0.55, a male and a female voice under 0.25; tune `SAME_SPEAKER` on your own recordings. For
+  speakers who talk over each other within one line, add `pyannote-segmentation-3.0` (who speaks in each 17 ms
+  frame); its input is in `../../../inference/references/models.md`.
 - **The transcript is private**: the server logs counts and timings, never text.
 - Names: the service knows voices, not people. Map S1, S2 to names in the client, or from a meeting app's speaker
   events.

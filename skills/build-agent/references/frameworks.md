@@ -242,7 +242,9 @@ microphone and file playback, and `client.py`, which streams a WAV like a microp
 `uvicorn==0.56.0`, `websockets==17.4`, `httpx==0.29.0`, `webrtcvad-wheels==2.0.14.post1`, `numpy==2.5.5` (needs
 Python 3.12: `python:3.12-slim`). Ran on devnet with `templates/service/serve.py` (settings only): up in 22 s; a
 two-voice dialogue through `wss://8080-<id>.sbx…/ws?sbx_token=…` gave partials every 1 to 1.5 s, lines 1.5 to 2.5 s
-after each sentence, both speakers labelled 2.8 s after End; 0.5 vCPU / 512 MiB was enough (peak 265 MiB).
+after each sentence, both speakers labelled 2.8 s after End; 0.5 vCPU / 512 MiB was enough (peak 265 MiB). Built
+again in one prompt by a fresh session with this plugin (eval `live-transcript-one-shot`): 2 and 3 voices, every line
+right, once the same-speaker threshold was 0.6, not 0.5 (two similar voices scored 0.45 to 0.55).
 
 ```python
 # speech to text, through the native API (the egress rule allows POST /api/v1/inference with ddc-inference)

@@ -52,7 +52,7 @@ MAX_FRAMES = 500                    # 15 s: cut there anyway (keeps each request
 MIN_SPEECH_FRAMES = 8               # under 240 ms of speech is not an utterance
 MIN_DBFS = -50.0                    # quieter frames are not speech, whatever the detector says
 PARTIAL_EVERY_S = 1.0
-SAME_SPEAKER = 0.5                  # cosine similarity of two voices of one person
+SAME_SPEAKER = 0.6                  # cosine similarity of two voices of one person (similar voices score 0.45-0.55)
 EMBED_CLIP_S, EMBED_MIN_S, EMBED_BATCH = 3.0, 1.0, 8
 
 BASE = os.environ.get("OPENAI_BASE_URL", "")
@@ -120,6 +120,25 @@ async def embed(clips: list[bytes]) -> np.ndarray:
     out = await infer(EMBEDDING_MODEL, {"audio": wav_uri(b"".join(clips)), "segments_json": json.dumps(spans)})
     v = np.asarray(out["embeddings_flat"], float).reshape(int(out["n_embeddings"]), -1)
     return v / np.linalg.norm(v, axis=1, keepdims=True)
+
+
+def cluster(vecs: np.ndarray, threshold: float) -> list[int]:
+    """Average-linkage clustering of unit vectors: merge the two groups with the highest mean pairwise cosine while it
+    is >= threshold. Unlike assigning lines one at a time, the result does not depend on their order. A group id per
+    vector."""
+    sim = (vecs @ vecs.T).astype(float)
+    np.fill_diagonal(sim, -np.inf)
+    size, group = np.ones(len(vecs)), list(range(len(vecs)))
+    while len(vecs) > 1:
+        i, j = (int(x) for x in np.unravel_index(int(np.argmax(sim)), sim.shape))
+        if sim[i, j] < threshold:
+            break
+        sim[i] = sim[:, i] = (size[i] * sim[i] + size[j] * sim[j]) / (size[i] + size[j])
+        sim[i, i] = -np.inf
+        sim[j] = sim[:, j] = -np.inf
+        size[i] += size[j]
+        group = [i if g == j else g for g in group]
+    return group
 
 
 def dbfs(frame: bytes) -> float:
@@ -226,7 +245,7 @@ class Session:
         return result
 
     async def speakers(self) -> None:
-        """Label lines S1, S2, ... by voice: greedy clustering of line embeddings by cosine similarity."""
+        """Label lines S1, S2, ... by voice: line embeddings grouped by cosine similarity (cluster)."""
         voiced = [ln for ln in self.lines if ln.get("clip")]
         if not voiced:
             return
@@ -236,15 +255,10 @@ class Session:
         except Exception as e:
             log(event="speakers_failed", error=str(e)[:200])
             return
-        centroids: list[np.ndarray] = []
-        for ln, v in sorted(zip(voiced, vecs), key=lambda p: p[0]["t0"]):
-            sims = [float(c @ v) / float(np.linalg.norm(c)) for c in centroids]
-            k = int(np.argmax(sims)) if sims and max(sims) >= SAME_SPEAKER else len(centroids)
-            if k == len(centroids):
-                centroids.append(v.copy())
-            else:
-                centroids[k] = centroids[k] + v
-            ln["speaker"] = f"S{k + 1}"
+        group = cluster(vecs, SAME_SPEAKER)
+        names: dict[int, str] = {}
+        for ln, g in sorted(zip(voiced, group), key=lambda p: p[0]["t0"]):
+            ln["speaker"] = names.setdefault(g, f"S{len(names) + 1}")   # numbered by who speaks first
 
 
 @app.get("/health")

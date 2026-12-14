@@ -54,7 +54,7 @@ credential="ddc-inference")` (`--allow "${GW}:POST:/api/v1/inference:ddc-inferen
 |---|---|---|
 | `parakeet-tdt-0.6b-v3` | `{"audio": <data uri>, "return_timestamps": false}` (true: word times, slower) | `{"text", "duration_seconds"}`; with timestamps also `chunks: [{"words": [{"word", "start"}]}]` |
 | `pyannote-segmentation-3.0` | `{"audio_url": <data uri>, "chunk_duration_ms": <audio length + 1000>}` (it reads 10 s unless told) | `{"frames": [{"time_ms", "speakers": [0..2]}], "frame_step_ms": 16.875}`: up to 3 speakers, numbered per call |
-| `titanet-large` | `{"audio": <data uri>, "segments_json": "[{\"start_ms\": 0, \"end_ms\": 3000}, ...]"}` (a JSON string) | `{"embeddings_flat", "n_embeddings"}`: one 192-number vector per segment; L2-normalise, then cosine 0.5 or more is one speaker |
+| `titanet-large` | `{"audio": <data uri>, "segments_json": "[{\"start_ms\": 0, \"end_ms\": 3000}, ...]"}` (a JSON string) | `{"embeddings_flat", "n_embeddings"}`: one 192-number vector per segment; L2-normalise, then cosine 0.6 or more is one speaker (similar voices score 0.45 to 0.55) |
 | `ser-odyssey-wavlm` | `{"audio": <data uri>}` | `{"arousal", "dominance", "valence"}`, each 0 to 1 |
 | `wavlm-authenticity` | `{"audio_url": <data uri>}` | `{"predicted": "reading" \| "spontaneous" \| "trained", "reading", "spontaneous", "trained"}` |
 | `emotion-english-distilroberta-base` | `{"text": "..."}` | `{"label", "confidence", "scores": {"anger", "disgust", "fear", "joy", "neutral", "sadness", "surprise"}}` |
