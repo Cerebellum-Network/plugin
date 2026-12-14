@@ -21,7 +21,7 @@ Run these and fix what fails before writing code:
 ```sh
 cere version                     # 0.1.18 or newer; an older cere on PATH is a common trap
 cere whoami                      # api (the network), bucket, login expiry; never print the token
-cere secret list                 # need ddc-inference (the model key the egress proxy adds)
+cere secret list                 # which secrets the egress proxy can add (names only)
 cere limits                      # free sandbox slots
 ```
 
@@ -29,8 +29,10 @@ cere limits                      # free sandbox slots
   `.venv/bin/cere` and `.venv/bin/python`.
 - Not logged in, or the login expired: ask the user to run `cere login` (it opens a browser). Don't try to log in
   for them.
-- No `ddc-inference`, or it was stored before the last login: `cere secret set ddc-inference --from-login`. It
-  stores the login token in the egress proxy, bound to the inference host. It is safe to run; it prints no value.
+- `ddc-inference` is needed only when the agent calls Cere's models. Store it when you pick them (step 4), not
+  before: `cere secret set ddc-inference --from-login` stores the login token in the egress proxy, bound to the
+  inference host (it prints no value; run it again after each `cere login`). An agent that calls no Cere model
+  needs no such secret: drop the `GATEWAY` rule from the driver's `EGRESS`.
 - **Balance.** The CLI has no balance command. Sandboxes and model calls are paid from the account's deposit
   (Developer Console › Billing). For a new account, ask the user to check it there before you build. If a create
   answers `403 insufficient_balance`, stop and tell the user to top up; don't retry.
@@ -97,11 +99,13 @@ Rules that hold for every agent:
   the rule sets are in [../sandboxes/references/egress-and-secrets.md](../sandboxes/references/egress-and-secrets.md).
   When the agent must reach hosts nobody can list (pasted URLs, web research), use the any-host rule
   `{"host": "*", "methods": ["GET"]}` and keep the model rule beside it (same page, "Any public host").
-- **Models.** List them, don't assume: `GET https://inference-gateway.<domain>/api/v1/models` (public) gives each
-  `name` and whether it is `available`; report only those two. Default to `glm-5.3` for agents, `glm-5.4` or
-  `glm-5.3-flash` for latency, `qwen38_27b` for images, if listed as available. GLM 5.3 reasons before it answers:
-  give `max_tokens` 2048 or more (4096 for agents that call tools), or `content` comes back empty. What each model
-  takes: [../inference/references/models.md](../inference/references/models.md).
+- **Models.** If the agent calls Cere's models, check that `ddc-inference` is stored (`cere secret list`); if not,
+  `cere secret set ddc-inference --from-login`. List the models, don't assume:
+  `GET https://inference-gateway.<domain>/api/v1/models` (public) gives each `name` and whether it is `available`;
+  report only those two. Default to `glm-5.3` for agents, `glm-5.4` or `glm-5.3-flash` for latency, `qwen38_27b` for
+  images, if listed as available. GLM 5.3 reasons before it answers: give `max_tokens` 2048 or more (4096 for agents
+  that call tools), or `content` comes back empty. What each model takes:
+  [../inference/references/models.md](../inference/references/models.md).
 - **Pin dependency versions** that you saw install; `pip install` without pins drifts.
 - **Every sandbox has a timeout** and the driver terminates it in a `finally`. A service gets an explicit
   `--minutes` and a `down` command.

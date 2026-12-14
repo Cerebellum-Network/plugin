@@ -17,8 +17,8 @@ Paste this into Claude Code (or Codex, Cursor, another coding agent):
 Set up Cere for me: fetch and follow https://docs.compute.dev.ddcdragon.com/agent-setup.md
 ```
 
-The agent installs this plugin, the `cere` command, signs you in (you approve in the Developer Console with your
-wallet) and checks that your sandboxes can call Cere's models. The Developer Console shows the same line with a
+The agent installs this plugin and the `cere` command, signs you in (you approve in the Developer Console with your
+wallet) and runs one sandbox to check your account. The Developer Console shows the same line with a
 **Copy** button. The steps it follows, by hand, are below.
 
 ## Before you start
@@ -35,8 +35,11 @@ You need:
   python3 -m venv .venv && . .venv/bin/activate
   pip install -U cere && cere version
   cere login                                    # opens the Developer Console to approve the sign-in
-  cere secret set ddc-inference --from-login    # lets your sandboxes call Cere's models; repeat after each login
   ```
+
+  When an agent calls Cere's models, Claude stores your login as the `ddc-inference` secret (`cere secret set
+  ddc-inference --from-login`): the egress proxy adds it to the sandbox's model calls, and the sandbox never holds
+  it. It lasts until the login expires.
 
 - **Claude Code 2.1.275 or newer** (tested with 2.1.346), and `python3` on your `PATH` (the plugin's safety check
   runs on it).
@@ -132,7 +135,7 @@ when a newer plugin or `cere` is out (`CERE_NO_UPDATE_CHECK=1` turns that off). 
 |---|---|
 | Claude doesn't use the plugin | mention Cere in the request ("… on Cere"); check `/plugin` › Errors; run `/reload-plugins` |
 | "the cere CLI … is older than 0.1.18" | an old `cere` is earlier on your `PATH`: use the one in a fresh `.venv` |
-| `401` / "login expired" | `cere login`, then `cere secret set ddc-inference --from-login` |
+| `401` / "login expired" | `cere login`, then (if your agents call Cere's models) `cere secret set ddc-inference --from-login` |
 | `403 insufficient_balance` | add funds in the console › Billing |
 | "cere plugin: this would put a real credential into a Cere sandbox" | the safety check stopped a key from reaching a sandbox; Claude then stores it as a secret the platform adds on the way out |
 | hook errors on every tool call | `python3` is missing from your `PATH` |

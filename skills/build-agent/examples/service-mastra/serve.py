@@ -14,7 +14,8 @@ never printed. The server gets PUBLIC_URL and PORT in its environment, for an A2
 
 The model key is the bucket secret ddc-inference, added by the egress proxy: the sandbox holds a placeholder.
 The network (devnet today) comes from your cere login; set CERE_DOMAIN to override it.
-Before the first run: pip install cere (0.1.18 or newer), cere login, cere secret set ddc-inference --from-login.
+Before the first run: pip install cere (0.1.18 or newer) and cere login. If the agent calls Cere's models (the
+GATEWAY rule in EGRESS): cere secret set ddc-inference --from-login. The driver checks every secret EGRESS names.
 """
 
 from __future__ import annotations
@@ -55,11 +56,12 @@ HEALTH_PATH = "/health"              # Mastra answers 200 here
 SERVER = ["node", ".mastra/output/index.mjs"]   # the output of `mastra build`
 CERE_DOMAIN = cere_domain()          # the login's network (devnet today)
 GATEWAY = f"inference-gateway.{CERE_DOMAIN}"
-CREDENTIAL = "ddc-inference"         # stored once with: cere secret set ddc-inference --from-login
+CREDENTIAL = "ddc-inference"         # Cere's models; stored with: cere secret set ddc-inference --from-login
 SANDBOX_DOMAIN = f"sbx.{CERE_DOMAIN}"
 
 EGRESS = [
     cere.Allow("registry.npmjs.org", ["GET"]),   # npm install (and the second one inside `mastra build`)
+    # Cere's models. Drop this rule if the agent calls none: then it needs no ddc-inference secret.
     cere.Allow(GATEWAY, ["POST"], path_prefix="/openai/v1", credential=CREDENTIAL),
     # The server's own hosts, as narrow as it needs.
 ]
@@ -68,6 +70,19 @@ EGRESS = [
 SKIP_DIRS = {".git", ".venv", "venv", "__pycache__", "node_modules", "runs", ".cere", ".mastra"}
 SKIP_FILES = [".env", ".env.*", "*.env", "*.pem", "*.key", "*.p12", "*.pfx", "secrets*.json", "credentials*.json",
               ".npmrc", ".pypirc", ".netrc", "id_rsa*", "id_ed25519*"]
+
+
+def missing_secrets() -> list[str]:
+    """The secrets the rules in EGRESS name that the bucket does not have (none named: no API call)."""
+    named = {r.credential for r in EGRESS if r.credential}
+    return sorted(named - {s["name"] for s in cere.Secret.list()}) if named else []
+
+
+def how_to_store(name: str) -> str:
+    if name == CREDENTIAL:
+        return f"cere secret set {name} --from-login"
+    return (f"the user runs `cere secret set {name} --header <header> --host <host> --value-stdin` "
+            "in their own shell, with the vendor's key on stdin")
 
 
 def say(step: str, *lines: str) -> None:
@@ -165,8 +180,9 @@ def up(args: argparse.Namespace) -> int:
         if running:
             sys.exit(f"a service is already up in {old['sandbox']} ({old['url']}): "
                      "use it, or run `python serve.py down` first")
-    if CREDENTIAL not in {s["name"] for s in cere.Secret.list()}:
-        sys.exit(f"The bucket has no {CREDENTIAL!r} secret. Store it once: cere secret set {CREDENTIAL} --from-login")
+    if missing := missing_secrets():
+        sys.exit("The bucket has no secret " + ", ".join(missing) + ", which EGRESS names. Store it once: "
+                 + "; ".join(how_to_store(n) for n in missing))
     sb = cere.Sandbox.create(
         image=IMAGE, cpu=1, memory=1024, cpu_limit=2, memory_limit=2048, disk=2048,
         timeout=args.minutes * 60, workdir="/workspace", egress=EGRESS,

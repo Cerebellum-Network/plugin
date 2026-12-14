@@ -33,8 +33,8 @@ Cere has no scheduler. Run the driver from the user's cron, CI or any scheduler 
 - In CI, sign in with an access token, not a browser: Developer Console › Access tokens › **A token for CI**
   (1, 7 or 30 days), stored in the CI's secret store, then `cere login --token-stdin < token-file` or
   `CERE_TOKEN` in the job's environment. The token runs sandboxes billed to the bucket: never print it.
-- `ddc-inference` is the login token stored in the egress proxy and expires with it: re-run
-  `cere secret set ddc-inference --from-login` after each new token (the job can do it first).
+- If the job calls Cere's models, `ddc-inference` is the login token stored in the egress proxy and expires with
+  it: re-run `cere secret set ddc-inference --from-login` after each new token (the job can do it first).
 - Label scheduled runs (`app=<name>`, `schedule=daily`) and read their cost with `cere usage summary --label ...`.
 - Say plainly that the schedule lives outside Cere.
 
