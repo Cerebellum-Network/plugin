@@ -1,6 +1,6 @@
 # Lifecycle: create, exec, files, events, usage
 
-Docs: https://docs.compute.dev.ddcdragon.com/sandboxes/run-commands.md, `/sandboxes/files-and-logs.md`,
+Docs (`https://docs.<domain>`, see [network.md](network.md)): `/sandboxes/run-commands.md`, `/sandboxes/files-and-logs.md`,
 `/sandboxes/events-and-webhooks.md`, `/sandboxes/resources-and-billing.md`, `/sandboxes/usage.md`.
 
 ## Create
@@ -9,7 +9,7 @@ Docs: https://docs.compute.dev.ddcdragon.com/sandboxes/run-commands.md, `/sandbo
 |---|---|
 | `--image` / `image=` | any public image; private: `--registry-credential` (a `registry` secret) |
 | `--cpu`, `--memory` / `cpu=`, `memory=` | the request: guaranteed and billed while it runs (default 0.25 vCPU, 128 MiB) |
-| `--cpu-limit`, `--memory-limit` | the most it may use; use above the request is billed as used; reaching the memory limit ends it `oom_killed` |
+| `--cpu-limit`, `--memory-limit` | the most it may use; use above the request is billed as used; reaching the memory limit ends it (exit kind `oom`) |
 | `--disk` / `disk=` | writable disk in MiB (default 512); `/tmp` is in memory |
 | `--timeout` / `timeout=` | seconds (CLI also `10m`, `1h`); default 300; 0 = none |
 | `--idle-timeout` / `idle_timeout=` | ends it after that long with no exec or file call |

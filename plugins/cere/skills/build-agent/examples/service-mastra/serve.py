@@ -1,52 +1,72 @@
 """Run the server in ./agent as a service on a Cere sandbox, reachable at its sandbox ingress URL.
 
     python serve.py up [--minutes 60] [--public]   create, upload, install, start, open the port, check it
+                                                   (refuses while the service in .cere/service.json still runs)
     python serve.py status                         the sandbox, the server process, and a check through the ingress
     python serve.py logs                           the server's output so far
     python serve.py token [--ttl 3600]             mint a new connect token (written to .cere/connect-token)
-    python serve.py down                           terminate the sandbox and print what it used
+    python serve.py down                           terminate the sandbox and print what it was billed
 
-The server listens on 0.0.0.0:PORT inside the sandbox. The ingress serves it at
-https://PORT-<sandbox id>.sbx.compute.dev.ddcdragon.com. The port is private unless --public: a caller then
-needs a connect token in the X-Sandbox-Token header (or ?sbx_token= for a browser or a WebSocket). The token
-is written to .cere/connect-token (mode 0600), never printed. The server gets PUBLIC_URL and PORT in its
-environment, for an A2A agent card or absolute links.
+The server listens on 0.0.0.0:PORT inside the sandbox. The ingress serves it at https://PORT-<sandbox id>.sbx.<domain>.
+The port is private unless --public: a caller then needs a connect token in the X-Sandbox-Token header (or
+?sbx_token= for a browser or a WebSocket). The token is written to .cere/connect-token (created with mode 0600),
+never printed. The server gets PUBLIC_URL and PORT in its environment, for an A2A agent card or absolute links.
 
 The model key is the bucket secret ddc-inference, added by the egress proxy: the sandbox holds a placeholder.
-Before the first run: pip install cere==0.1.18, cere login, cere secret set ddc-inference --from-login.
+The network (devnet today) comes from your cere login; set CERE_DOMAIN to override it.
+Before the first run: pip install cere (0.1.18 or newer), cere login, cere secret set ddc-inference --from-login.
 """
 
 from __future__ import annotations
 
 import argparse
+import datetime as dt
+import fnmatch
 import json
 import os
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
 import cere
 
+
+def cere_domain() -> str:
+    """The network's domain: CERE_DOMAIN, else the login's API URL (agent-gateway.<domain>) minus its first label."""
+    if os.environ.get("CERE_DOMAIN"):
+        return os.environ["CERE_DOMAIN"]
+    host = urllib.parse.urlsplit(cere.default_client().api_url).hostname or ""
+    if not host.startswith("agent-gateway."):
+        sys.exit(f"cannot tell the network from the API URL {host!r}: set CERE_DOMAIN")
+    return host.split(".", 1)[1]
+
+
 HERE = Path(__file__).resolve().parent
 AGENT_DIR = HERE / "agent"
 STATE = HERE / ".cere"
 APP = "fw-mastra"
-IMAGE = "node:22-bookworm-slim"
+IMAGE = "node:22-bookworm-slim"      # Node 22.21+ (or 24+) for NODE_USE_ENV_PROXY
 PORT = 4111
 HEALTH_PATH = "/health"              # Mastra answers 200 here
 SERVER = ["node", ".mastra/output/index.mjs"]   # the output of `mastra build`
-GATEWAY = "inference-gateway.compute.dev.ddcdragon.com"
-CREDENTIAL = "ddc-inference"
-SANDBOX_DOMAIN = "sbx.compute.dev.ddcdragon.com"
+CERE_DOMAIN = cere_domain()          # the login's network (devnet today)
+GATEWAY = f"inference-gateway.{CERE_DOMAIN}"
+CREDENTIAL = "ddc-inference"         # stored once with: cere secret set ddc-inference --from-login
+SANDBOX_DOMAIN = f"sbx.{CERE_DOMAIN}"
 
 EGRESS = [
     cere.Allow("registry.npmjs.org", ["GET"]),   # npm install (and the second one inside `mastra build`)
     cere.Allow(GATEWAY, ["POST"], path_prefix="/openai/v1", credential=CREDENTIAL),
     # The server's own hosts, as narrow as it needs.
 ]
-SKIP = {".venv", "venv", "__pycache__", ".git", "node_modules", "runs", ".cere", ".mastra"}
+# Never uploaded. Folders: local tooling and outputs. Files: anything that may hold a secret. A key for a local
+# run belongs in your shell's environment, never in a file inside agent/.
+SKIP_DIRS = {".git", ".venv", "venv", "__pycache__", "node_modules", "runs", ".cere", ".mastra"}
+SKIP_FILES = [".env", ".env.*", "*.env", "*.pem", "*.key", "*.p12", "*.pfx", "secrets*.json", "credentials*.json",
+              ".npmrc", ".pypirc", ".netrc", "id_rsa*", "id_ed25519*"]
 
 
 def say(step: str, *lines: str) -> None:
@@ -61,14 +81,50 @@ def state() -> dict:
         sys.exit("no service: run python serve.py up")
 
 
+def to_upload(root: Path) -> tuple[list[Path], list[str]]:
+    """The files under root to upload, and the secret-like ones left out."""
+    files, held = [], []
+    for p in sorted(root.rglob("*")):
+        rel = p.relative_to(root)
+        if not p.is_file() or SKIP_DIRS.intersection(rel.parts):
+            continue
+        if any(fnmatch.fnmatch(p.name, pat) for pat in SKIP_FILES):
+            held.append(rel.as_posix())
+        else:
+            files.append(p)
+    return files, held
+
+
+def write_private(path: Path, text: str) -> None:
+    """Write a file only its owner can read: mode 0600 from the moment it exists."""
+    path.parent.mkdir(mode=0o700, exist_ok=True)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        os.fchmod(fd, 0o600)  # an older file keeps its mode through O_CREAT
+        os.write(fd, text.encode())
+    finally:
+        os.close(fd)
+
+
 def save_token(sb_id: str, ttl: int) -> dict:
     """A connect token for PORT (POST /v1/sandboxes/{id}/connect-token; the SDK 0.1.18 has no wrapper)."""
     t = cere.default_client().call("POST", f"/v1/sandboxes/{sb_id}/connect-token", body={"port": PORT, "ttl_s": ttl})
-    STATE.mkdir(exist_ok=True)
-    path = STATE / "connect-token"
-    path.write_text(t["token"])
-    os.chmod(path, 0o600)
+    write_private(STATE / "connect-token", t["token"])
     return t
+
+
+def wait_for_usage(sb: cere.Sandbox, wait_s: float = 90) -> dict:
+    """Usage records come once a minute and the last up to a minute after the end: wait for them."""
+    def parse(t: str) -> dt.datetime:
+        return dt.datetime.fromisoformat(t.replace("Z", "+00:00"))
+
+    life = (parse(sb.ended_at) - parse(sb.started_at)).total_seconds() if sb.ended_at and sb.started_at else 0
+    deadline = time.monotonic() + wait_s
+    while True:
+        totals = cere.usage.summary(sandbox_id=sb.id)["totals"]
+        if totals.get("wall_s", 0) >= life - 1 or time.monotonic() > deadline:
+            return totals
+        time.sleep(5)
 
 
 def set_port(sb_id: str, visibility: str) -> None:
@@ -99,27 +155,40 @@ def check_inside(sb: cere.Sandbox) -> tuple[bool, str]:
 
 
 def up(args: argparse.Namespace) -> int:
+    if (STATE / "service.json").exists():
+        old = state()
+        try:
+            running = cere.Sandbox.from_id(old["sandbox"]).status in ("starting", "running")
+        except cere.CereError:
+            running = False
+        if running:
+            sys.exit(f"a service is already up in {old['sandbox']} ({old['url']}): "
+                     "use it, or run `python serve.py down` first")
     if CREDENTIAL not in {s["name"] for s in cere.Secret.list()}:
         sys.exit(f"The bucket has no {CREDENTIAL!r} secret. Store it once: cere secret set {CREDENTIAL} --from-login")
     sb = cere.Sandbox.create(
         image=IMAGE, cpu=1, memory=1024, cpu_limit=2, memory_limit=2048, disk=2048,
         timeout=args.minutes * 60, workdir="/workspace", egress=EGRESS,
         env={"OPENAI_BASE_URL": f"https://{GATEWAY}/openai/v1", "OPENAI_API_KEY": "placeholder",
-             "MODEL": args.model, "MASTRA_TELEMETRY_DISABLED": "1",
+             "MODEL": args.model,
+             "MASTRA_TELEMETRY_DISABLED": "1",   # silences the `mastra build` step's telemetry
              "NODE_USE_ENV_PROXY": "1",   # node's fetch ignores HTTPS_PROXY unless told to use it (Node >= 22.21)
              "NPM_CONFIG_AUDIT": "false", "NPM_CONFIG_FUND": "false",
-             # the egress proxy rate-limits registry.npmjs.org (429): fewer parallel requests, patient retries
+             # the egress proxy caps each sandbox (600 requests a minute, burst 100, 64 open tunnels; 429 above):
+             # fewer parallel requests, patient retries
              "NPM_CONFIG_MAXSOCKETS": "3", "NPM_CONFIG_FETCH_RETRIES": "10",
              "NPM_CONFIG_FETCH_RETRY_MINTIMEOUT": "2000", "NPM_CONFIG_FETCH_RETRY_MAXTIMEOUT": "20000"},
         labels={"app": APP},
     )
     url = f"https://{PORT}-{sb.id}.{SANDBOX_DOMAIN}"
-    say("sandbox", f"{sb.id} running on node {sb.node[:12]}; ends in {args.minutes} min unless `serve.py down`")
     ok = False
-    try:
-        for p in sorted(AGENT_DIR.rglob("*")):
-            if p.is_file() and not SKIP.intersection(p.relative_to(AGENT_DIR).parts):
-                sb.write_file(f"/workspace/agent/{p.relative_to(AGENT_DIR).as_posix()}", p.read_bytes())
+    try:  # everything after create is inside the try: a failed start terminates the sandbox
+        say("sandbox", f"{sb.id} running on node {sb.node[:12]}; ends in {args.minutes} min unless `serve.py down`")
+        files, held = to_upload(AGENT_DIR)
+        for p in files:
+            sb.write_file(f"/workspace/agent/{p.relative_to(AGENT_DIR).as_posix()}", p.read_bytes())
+        say("upload", f"{len(files)} files",
+            *([f"not uploaded (may hold a secret): {', '.join(held)}"] if held else []))
         t = time.monotonic()
         for step in (["npm", "ci", "--loglevel=error"], ["npx", "mastra", "build"]):
             p = sb.exec(*step, timeout=900, workdir="/workspace/agent")
@@ -141,8 +210,7 @@ def up(args: argparse.Namespace) -> int:
         say("inside", f"GET http://127.0.0.1:{PORT}{HEALTH_PATH} -> {inside[1]}")
 
         set_port(sb.id, "public" if args.public else "private")
-        STATE.mkdir(exist_ok=True)
-        (STATE / "service.json").write_text(json.dumps(
+        write_private(STATE / "service.json", json.dumps(
             {"sandbox": sb.id, "exec": server.exec_id, "url": url, "port": PORT, "public": args.public}, indent=2))
         if not args.public:
             t = save_token(sb.id, args.ttl)
@@ -192,13 +260,17 @@ def token(args: argparse.Namespace) -> int:
 def down(_: argparse.Namespace) -> int:
     s = state()
     sb = cere.Sandbox.from_id(s["sandbox"]).terminate(reason="service stopped")
+    (STATE / "connect-token").unlink(missing_ok=True)
+    (STATE / "service.json").unlink(missing_ok=True)
     say("end", f"{sb.id} {sb.status}: {sb.exit_reason}")
     eg = cere.egress.summary(sb.id)
     say("egress", f"{eg['requests']} requests, {eg['denied']} refused",
         *[f"credential {c['credential']} added to {c['requests']} requests" for c in eg["by_credential"]])
-    u = sb.usage()
-    say("usage", str(u))
-    (STATE / "connect-token").unlink(missing_ok=True)
+    say("usage", "waiting for the final usage record (up to 90 s)...")
+    u = wait_for_usage(sb)
+    say("usage", f"billed {u.get('billed_cpu_s', 0):.1f} CPU-s, {u.get('billed_ram_gib_s', 0):.1f} GiB-s "
+                 f"over {u.get('wall_s', 0):.0f} s; peak {u.get('cpu_peak', 0):.2f} vCPU, "
+                 f"{u.get('memory_peak_mib', 0):.0f} MiB")
     return 0
 
 
@@ -209,7 +281,7 @@ def main() -> int:
     u.add_argument("--minutes", type=int, default=60, help="the sandbox's timeout (default 60)")
     u.add_argument("--public", action="store_true", help="no connect token needed: the server does its own auth")
     u.add_argument("--ttl", type=int, default=3600, help="connect token lifetime in seconds (max 86400)")
-    u.add_argument("--model", default="glm-5.3")
+    u.add_argument("--model", default="glm-5.3", help="a chat model available on the gateway (GET /api/v1/models)")
     sub.add_parser("status")
     sub.add_parser("logs")
     t = sub.add_parser("token")

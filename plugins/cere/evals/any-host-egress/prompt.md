@@ -1,6 +1,6 @@
 ---
 name: any-host-egress
-description: An agent that must fetch arbitrary user URLs gets the any-host rule handled correctly, including clusters without it.
+description: "An agent that must fetch arbitrary user URLs gets the any-host rule handled correctly, including clusters without it."
 tags: [sandboxes, egress]
 max_turns: 20
 allowed_tools: [Read, Glob, Grep, Skill]

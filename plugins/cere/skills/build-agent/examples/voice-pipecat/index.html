@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voice agent</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 40rem; margin: 2rem auto; padding: 0 1rem; }
+  button { font: inherit; padding: .5rem 1.2rem; }
+  #status { color: #666; margin-left: .8rem; }
+  .you { color: #555; margin: .8rem 0 .2rem; }
+  .bot { margin: 0 0 .8rem; }
+</style>
+</head>
+<body>
+<h1>Voice agent</h1>
+<p><button id="talk">Start</button><span id="status">Ready</span></p>
+<div id="log"></div>
+<script>
+// Microphone -> 16 kHz mono PCM16, 100 ms binary frames -> WebSocket /ws on this page's host.
+// {"type":"end"} on Stop closes the turn. The server answers {"type":"transcript"} and {"type":"reply"}.
+// Opened through the sandbox ingress with ?sbx_token=..., the page has a cookie that authorises the WebSocket.
+const WORKLET = `
+class Pcm16 extends AudioWorkletProcessor {
+  constructor() { super(); this.ratio = sampleRate / 16000; this.pos = 0; this.sum = 0; this.n = 0;
+                  this.buf = new Int16Array(1600); this.fill = 0; }
+  process(inputs) {
+    const ch = inputs[0][0];
+    if (!ch) return true;
+    for (let i = 0; i < ch.length; i++) {
+      this.sum += ch[i]; this.n++; this.pos++;
+      if (this.pos >= this.ratio) {
+        const s = Math.max(-1, Math.min(1, this.sum / this.n));
+        this.buf[this.fill++] = s * 0x7fff; this.sum = 0; this.n = 0; this.pos -= this.ratio;
+        if (this.fill === this.buf.length) { this.port.postMessage(this.buf.buffer.slice(0)); this.fill = 0; }
+      }
+    }
+    return true;
+  }
+}
+registerProcessor("pcm16", Pcm16);`;
+
+const $ = (id) => document.getElementById(id);
+let ws = null, ctx = null, mic = null;
+
+function line(cls, text) {
+  const p = document.createElement("p");
+  p.className = cls; p.textContent = text; $("log").appendChild(p);
+}
+
+async function start() {
+  if (!ws || ws.readyState !== WebSocket.OPEN) await connect();
+  mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  ctx = new AudioContext();
+  await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" })));
+  const node = new AudioWorkletNode(ctx, "pcm16");
+  node.port.onmessage = (e) => { if (ws && ws.readyState === WebSocket.OPEN) ws.send(e.data); };
+  ctx.createMediaStreamSource(mic).connect(node);
+  $("talk").textContent = "Stop"; $("status").textContent = "Listening";
+}
+
+async function connect() {
+  const sock = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
+  ws = sock;
+  sock.binaryType = "arraybuffer";
+  sock.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.type === "transcript") line("you", "You: " + m.text);
+    if (m.type === "reply") { line("bot", "Agent: " + m.reply); $("status").textContent = "Ready"; }
+  };
+  sock.onclose = () => { if (sock === ws) { ws = null; stop(false); $("status").textContent = "Disconnected"; } };
+  await new Promise((ok, fail) => { sock.onopen = ok; sock.onerror = () => fail(new Error("cannot reach /ws")); });
+}
+
+function stop(sendEnd = true) {
+  if (sendEnd && ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "end" }));
+  if (mic) mic.getTracks().forEach((t) => t.stop());
+  if (ctx) ctx.close();
+  mic = ctx = null;
+  $("talk").textContent = "Start";
+  if (sendEnd) $("status").textContent = "Thinking";
+}
+
+$("talk").onclick = () => {
+  if (mic) { stop(); return; }
+  start().catch((e) => { $("status").textContent = e.message; stop(false); });
+};
+</script>
+</body>
+</html>

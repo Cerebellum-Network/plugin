@@ -1,7 +1,9 @@
 {
-  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
   "name": "cere",
-  "owner": { "name": "Cere Network" },
+  "owner": {
+    "name": "Cere Network",
+    "url": "https://cere.network"
+  },
   "metadata": {
     "description": "The Cere plugin for Claude Code: build agents and apps that run on Cere sandboxes, inference and storage."
   },
@@ -11,7 +13,10 @@
       "source": "./plugins/cere",
       "description": "Build, deploy and verify agents and apps on Cere sandboxes, inference and storage.",
       "category": "development",
-      "version": "0.1.0"
+      "version": "0.2.0",
+      "homepage": "https://github.com/Cerebellum-Network/plugin#readme",
+      "repository": "https://github.com/Cerebellum-Network/plugin",
+      "license": "Apache-2.0"
     }
   ]
 }

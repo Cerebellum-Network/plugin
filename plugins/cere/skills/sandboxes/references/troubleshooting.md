@@ -5,10 +5,10 @@ SDK raises `cere.CereError` (`.status`, `.code`). Match on status and code.
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `cere: unknown command "port"`, `unknown flag --allow-any-host`, `Sandbox.create() got an unexpected keyword 'ports'` | cere 0.1.18 or older | use the API through `cere.default_client().call(...)` (see ports-and-ingress.md); or a newer release |
-| `cere version` older than 0.1.18 | an old `cere` earlier on `PATH` | `python3 -m venv .venv && .venv/bin/pip install cere==0.1.18`; call `.venv/bin/cere` |
+| `cere sandbox port ...` prints the `cere sandbox` help instead of acting, `Error: unknown flag: --allow-any-host`, `Sandbox.create() got an unexpected keyword argument 'ports'` | the feature is not in your cere release | ports: the API through `cere.default_client().call(...)` (see ports-and-ingress.md); any host: `--allow '*:GET'` |
+| `cere version` older than 0.1.18 | an old `cere` earlier on `PATH` | `python3 -m venv .venv && .venv/bin/pip install -U cere`; call `.venv/bin/cere` |
 | 401 `UNAUTHORIZED` | no login, or it expired | the user runs `cere login`; then `cere secret set ddc-inference --from-login` again |
-| 403 `insufficient_balance` | the bucket owner has no deposit | top up in the Developer Console; not fixable from code |
+| 403 `insufficient_balance` | the bucket owner's deposit is empty | stop; the user tops up in Developer Console › Billing (not fixable from code; don't retry) |
 | 400 `unknown_credential` | a rule names a secret the bucket does not have | `cere secret list`; store it |
 | 400 `credential_not_bound` | the secret is not bound to the rule's host | store it again with that `--host` added (the message names it) |
 | 400 `invalid_request: egress: rule host "*" is not a valid host name` | this cluster has no any-host rule | list the hosts instead |
@@ -26,14 +26,20 @@ SDK raises `cere.CereError` (`.status`, `.code`). Match on status and code.
 | model answers with empty `content` | reasoning used the whole `max_tokens` | `max_tokens` ≥ 1024; read `reasoning_content` only for debugging |
 | model call `401`/`403` from the gateway | `ddc-inference` expired with the login, or the rule lacks `:ddc-inference` | `cere secret set ddc-inference --from-login`; check the rule |
 | model call `503 overloaded` | gateway busy | retry with backoff (OpenAI SDK `max_retries`) |
+| model call `429` with `Retry-After: 5` | 8 calls in flight on that model for the bucket, or the model at its ceiling | wait `Retry-After`; fewer calls at once |
+| model call `502 upstream timeout` after ~120 s, from a sandbox | the egress proxy's wait for response headers | `stream=True`, or ask for less |
+| model call `504` | the gateway's 5-minute limit per call | shorter answers, smaller prompts |
+| model call `413` | body over 32 MiB | send less |
 | `RuntimeError: the exec stream ended without an exit event` | a streamed exec's connection dropped (seen once after ~100 s of silence) | run long commands detached and follow with `ex.stream()`, which reconnects from byte offsets |
 | `OSError: [Errno 28] No space left on device` | disk full | `--disk 2048` |
-| `exit_reason: oom_killed` | memory limit reached | raise `--memory-limit` |
+| exit kind `oom` (`exit_reason` says the memory limit was reached) | memory limit reached | raise `--memory-limit` |
 | Node `getaddrinfo EAI_AGAIN <host>` | Node's `fetch` bypasses the proxy | `NODE_USE_ENV_PROXY=1` in the sandbox env |
-| npm `429 Too Many Requests` from registry.npmjs.org | the proxy rate-limits the registry | `npm ci` with a lockfile, `NPM_CONFIG_MAXSOCKETS=3`, `NPM_CONFIG_FETCH_RETRIES=10` |
+| `429` from the egress proxy (`rate limit` or `too many open tunnels` in the egress log), often during `npm install` | the per-sandbox cap: 600 requests a minute (burst 100), 64 open tunnels | `npm ci` with a lockfile, `NPM_CONFIG_MAXSOCKETS=3`, `NPM_CONFIG_FETCH_RETRIES=10`; fewer parallel requests |
 | pip `Could not find a version` with nothing else | `pypi.org` or `files.pythonhosted.org` rule missing | add both rules |
-| ingress `404 {"message":"Not Found"}` | the node side of the ingress is not serving | verify inside the sandbox; report |
+| ingress `502 bad_gateway` | the relay to the node failed | verify inside the sandbox; report with the sandbox id |
 | ingress `502 port_unreachable` | the server listens on 127.0.0.1 or another port | bind `0.0.0.0:<port>` |
+| the cere plugin's hook refused a tool call | the call would have put a key into a sandbox | do what its message says: a secret bound to the host, named in an egress rule, and a placeholder in the sandbox |
 
 Collect for a bug report: sandbox id, the command, the exact error line, `cere --json sandbox get ID`
-(`exit_reason`, `node`), and `cere egress log --sandbox ID --denied`. Never include a token.
+(`exit_reason`, `node`), and `cere egress log --sandbox ID --denied`. Never include a token (and never
+`cere --json whoami`, which prints it).

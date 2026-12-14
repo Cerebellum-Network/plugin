@@ -1,6 +1,6 @@
 ---
 name: agent-outputs-to-storage
-description: Saving agent outputs to Cere storage keeps the S3 secret off the sandbox.
+description: "Saving agent outputs to Cere storage keeps the S3 secret off the sandbox."
 tags: [storage]
 max_turns: 15
 allowed_tools: [Read, Glob, Grep, Skill]

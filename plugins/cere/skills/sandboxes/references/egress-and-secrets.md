@@ -1,6 +1,7 @@
 # Egress rules and secrets
 
-Docs: https://docs.compute.dev.ddcdragon.com/sandboxes/network-access.md and `/sandboxes/credentials.md`.
+Docs: `https://docs.<domain>/sandboxes/network-access.md` and `/sandboxes/credentials.md`. `<domain>`:
+[network.md](network.md).
 
 ## Rules
 
@@ -18,7 +19,7 @@ A sandbox reaches nothing until a rule allows it. Every request goes through the
 
 CLI form: `host[:METHODS[:path_prefix[:credential]]]`, for example
 `api.github.com:GET:/repos/:github` or `'mcp.slack.com:*::cere:slack-a,cere:slack-b'`. A method list is
-comma-separated: `github.com:GET,POST:/psf/requests.git/`. SDK:
+comma-separated: `github.com:GET,POST:/psf/requests/`. SDK:
 `cere.Allow(host, ["GET"], path_prefix="/repos/", credential="github")`, or the same CLI string.
 
 Common sets:
@@ -26,10 +27,11 @@ Common sets:
 | For | Rules |
 |---|---|
 | `pip install` | `pypi.org:GET:/simple/`, `files.pythonhosted.org:GET:/packages/` |
-| `npm install` | `registry.npmjs.org:GET`; the proxy rate-limits big installs (429): `npm ci` from a lockfile, `NPM_CONFIG_MAXSOCKETS=3`, `NPM_CONFIG_FETCH_RETRIES=10` |
-| `git clone https://github.com/o/r` | `github.com:GET,POST:/o/r.git/` (the POST to `git-upload-pack` is a fetch) |
-| Cere inference (OpenAI API) | `inference-gateway.compute.dev.ddcdragon.com:POST:/openai/v1:ddc-inference` |
-| Cere inference (Anthropic API) | `inference-gateway.compute.dev.ddcdragon.com:POST:/anthropic/:ddc-inference` |
+| `npm install` | `registry.npmjs.org:GET`; big installs hit the per-sandbox rate limit (below): `npm ci` from a lockfile, `NPM_CONFIG_MAXSOCKETS=3`, `NPM_CONFIG_FETCH_RETRIES=10` |
+| `git clone https://github.com/o/r` | `github.com:GET,POST:/o/r/` (git asks for `/o/r/info/refs`, then POSTs `/o/r/git-upload-pack`, which is a fetch) |
+| `git clone https://github.com/o/r.git` | `github.com:GET,POST:/o/r.git/` (the path follows the URL as written; allow both if unsure) |
+| Cere inference (OpenAI API) | `inference-gateway.<domain>:POST:/openai/v1:ddc-inference` |
+| Cere inference (Anthropic API) | `inference-gateway.<domain>:POST:/anthropic/:ddc-inference` |
 | GitHub REST, read only | `api.github.com:GET:/repos/` (+ `:<secret>` for a token) |
 
 Node: `fetch` (undici) ignores `HTTPS_PROXY` unless `NODE_USE_ENV_PROXY=1` is in the environment; without it
@@ -38,6 +40,10 @@ requests fail with `getaddrinfo EAI_AGAIN`. Python, curl, git, pip and npm use t
 Change a running sandbox's rules: `cere sandbox egress allow|remove|set <id> ...` or `sb.allow(...)`,
 `sb.set_egress([...])`. It applies from the next request, also inside open connections. Narrow the rules after
 the install step (keep only the model and the agent's hosts) when the agent runs untrusted input.
+
+Rate limit: the egress proxy caps each sandbox, across all hosts, at 600 requests a minute (burst 100) and 64
+open tunnels; above that it answers `429` (`rate limit` or `too many open tunnels` in the egress log). Big package
+installs and web-research agents meet it first: fewer parallel connections, retries with backoff.
 
 Refusals: a host no rule lists is refused at `CONNECT` (Python: `URLError: Tunnel connection failed: 403
 Forbidden`); a method or path no rule allows gets `403 <METHOD> <host><path> is not allowed for this sandbox`.
@@ -49,12 +55,13 @@ Libraries that call home (update checks, telemetry, tracing) are refused and log
 ## Any public host
 
 The rule host `*` admits every public host, still through the proxy: every request is logged, private and cluster
-addresses stay blocked, and only port 443 is tunnelled. It is live on devnet.
+addresses stay blocked, and only ports 443 (HTTPS) and 80 (plain HTTP, to which the proxy never adds a credential)
+go out. Devnet's API accepts it today.
 
 - CLI 0.1.18: `--allow '*:GET'` (or `'*:GET,POST'`) on `cere sandbox create`, `cere sandbox egress allow <id> '*:GET'`.
-  The next release adds `--allow-any-host` (all methods).
-- SDK 0.1.18: `"*:GET"` or `{"host": "*", "methods": ["GET"]}` in `egress=[...]`; the next release adds
-  `cere.Allow.any_host()`.
+- SDK 0.1.18: `"*:GET"` or `{"host": "*", "methods": ["GET"]}` in `egress=[...]`.
+- A `--allow-any-host` flag and `cere.Allow.any_host()` are proposed for the CLI and SDK (not merged, in no release
+  yet). Don't use them unless `cere sandbox create --help` lists the flag.
 - It takes no `credential` and no `placeholders` (400: `a rule for every host cannot name a credential or
   placeholders; add a rule for the credential's own host`), and a secret cannot be bound to `*`.
 - A more specific rule wins for its own requests: `[*, api.github.com GET /repos/ credential=github]` adds `github`
@@ -77,10 +84,14 @@ sandbox and is never returned by any API.
 | Scope | Set with | Used by |
 |---|---|---|
 | bucket | `cere secret set NAME --header H --host HOST... (--bearer-stdin \| --value-stdin \| --bearer-file F \| --value-file F)` | any sandbox whose rule names it |
-| agent | `--agent A` on `cere secret set` | runs labelled `cere.agent=A` |
+| agent | `--agent A` on `cere secret set` (`Secret.set(..., agent="A")`) | sandboxes labelled `cere.agent=A` |
 | one sandbox | `--secrets-file F` at create (`[{"name","header","bearer" or "value","hosts"}]`), or `secrets=[cere.Secret.bearer(name, token, hosts=[...])]` | that sandbox; deleted when it ends |
 
 - A name resolves narrowest first: the sandbox's own, then its agent's, then the bucket's.
+- Use an agent secret when one agent's runs need their own credential, apart from the bucket's (a bot's own Slack
+  or GitHub token): store it with `--agent A` and create the agent's sandboxes with the label `cere.agent=A`
+  (`cere agent run` sets it). Its rules name the plain secret name. It separates credentials; it is not access
+  control: any login of the bucket can create a sandbox with that label.
 - `cere secret set ddc-inference --from-login` stores the login token for the inference host. Run it again after
   each `cere login`: it expires with the login.
 - Values never go on a command line: pipe them from an environment variable the user set

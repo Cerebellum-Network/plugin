@@ -14,25 +14,41 @@ Steps:
   5. Print and save the proof: sandbox id, exit reason, egress summary (with the refused requests and the
      requests the credential was added to) and billed usage.
 
-Before the first run: pip install cere==0.1.18, cere login, cere secret set ddc-inference --from-login.
+The network (devnet today) comes from your cere login; set CERE_DOMAIN to override it.
+Before the first run: pip install cere (0.1.18 or newer), cere login, cere secret set ddc-inference --from-login.
 """
 
 from __future__ import annotations
 
 import argparse
 import datetime as dt
+import fnmatch
 import json
+import os
 import sys
 import time
+import urllib.parse
 from pathlib import Path
 
 import cere
+
+
+def cere_domain() -> str:
+    """The network's domain: CERE_DOMAIN, else the login's API URL (agent-gateway.<domain>) minus its first label."""
+    if os.environ.get("CERE_DOMAIN"):
+        return os.environ["CERE_DOMAIN"]
+    host = urllib.parse.urlsplit(cere.default_client().api_url).hostname or ""
+    if not host.startswith("agent-gateway."):
+        sys.exit(f"cannot tell the network from the API URL {host!r}: set CERE_DOMAIN")
+    return host.split(".", 1)[1]
+
 
 HERE = Path(__file__).resolve().parent
 AGENT_DIR = HERE / "agent"
 APP = "my-agent"                     # label app=<APP> on every sandbox, to find and bill runs
 IMAGE = "python:3.12-slim"
-GATEWAY = "inference-gateway.compute.dev.ddcdragon.com"
+CERE_DOMAIN = cere_domain()          # the login's network (devnet today)
+GATEWAY = f"inference-gateway.{CERE_DOMAIN}"
 CREDENTIAL = "ddc-inference"         # stored once with: cere secret set ddc-inference --from-login
 ENTRY = ["python", "/workspace/agent/agent.py"]
 OUT = "/workspace/out/"              # the agent writes its results here; kept after the sandbox ends
@@ -47,7 +63,11 @@ EGRESS = [
     # The agent's own hosts, as narrow as it needs, for example:
     # cere.Allow("api.github.com", ["GET"], path_prefix="/repos/"),
 ]
-SKIP = {".venv", "venv", "__pycache__", ".git", "node_modules", "runs", ".pytest_cache"}
+# Never uploaded. Folders: local tooling and outputs. Files: anything that may hold a secret. A key for a local
+# run belongs in your shell's environment, never in a file inside agent/.
+SKIP_DIRS = {".git", ".venv", "venv", "__pycache__", "node_modules", "runs", ".cere", ".pytest_cache"}
+SKIP_FILES = [".env", ".env.*", "*.env", "*.pem", "*.key", "*.p12", "*.pfx", "secrets*.json", "credentials*.json",
+              ".npmrc", ".pypirc", ".netrc", "id_rsa*", "id_ed25519*"]
 
 
 class Trace:
@@ -65,13 +85,25 @@ class Trace:
             self.lines.append(line)
 
 
-def upload(sb: cere.Sandbox, root: Path, remote: str) -> list[str]:
-    sent = []
+def to_upload(root: Path) -> tuple[list[Path], list[str]]:
+    """The files under root to upload, and the secret-like ones left out."""
+    files, held = [], []
     for p in sorted(root.rglob("*")):
-        if p.is_file() and not SKIP.intersection(p.relative_to(root).parts):
-            sb.write_file(f"{remote}/{p.relative_to(root).as_posix()}", p.read_bytes())
-            sent.append(p.relative_to(root).as_posix())
-    return sent
+        rel = p.relative_to(root)
+        if not p.is_file() or SKIP_DIRS.intersection(rel.parts):
+            continue
+        if any(fnmatch.fnmatch(p.name, pat) for pat in SKIP_FILES):
+            held.append(rel.as_posix())
+        else:
+            files.append(p)
+    return files, held
+
+
+def upload(sb: cere.Sandbox, root: Path, remote: str) -> tuple[list[str], list[str]]:
+    files, held = to_upload(root)
+    for p in files:
+        sb.write_file(f"{remote}/{p.relative_to(root).as_posix()}", p.read_bytes())
+    return [p.relative_to(root).as_posix() for p in files], held
 
 
 def run(sb: cere.Sandbox, *cmd: str, timeout: int = 300) -> tuple[int, str, str]:
@@ -97,7 +129,8 @@ def wait_for_usage(sb: cere.Sandbox, wait_s: float = 90) -> dict:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("input", nargs="?", default="", help="the task, written to /workspace/input.txt")
-    ap.add_argument("--model", default="glm-5.3", help="glm-5.3 or glm-5.3-flash (GET /openai/v1/models)")
+    ap.add_argument("--model", default="glm-5.3",
+                    help="a chat model available on the gateway (GET https://inference-gateway.<domain>/api/v1/models)")
     args = ap.parse_args()
     trace = Trace()
 
@@ -114,55 +147,57 @@ def main() -> int:
         labels={"app": APP},
         retain=cere.Retain([OUT], on="any", ttl_s=86400),
     )
-    trace("sandbox", f"{sb.id} running on node {sb.node[:12]}", f"image {sb.image.ref}; {sb.resources}")
-    trace("egress", *[f"allow {r.host} {','.join(r.methods)} {r.path_prefix or '/'}"
-                      + (f"  + credential {r.credential} (added by the proxy)" if r.credential else "")
-                      for r in EGRESS])
-
     reason, outputs = "job failed", {}
-    try:
-        files = upload(sb, AGENT_DIR, "/workspace/agent")
+    try:  # everything after create is inside the try: the sandbox is terminated whatever fails
+        trace("sandbox", f"{sb.id} running on node {sb.node[:12]}", f"image {sb.image.ref}; {sb.resources}")
+        trace("egress", *[f"allow {r.host} {','.join(r.methods)} {r.path_prefix or '/'}"
+                          + (f"  + credential {r.credential} (added by the proxy)" if r.credential else "")
+                          for r in EGRESS])
+        files, held = upload(sb, AGENT_DIR, "/workspace/agent")
         sb.write_file("/workspace/input.txt", args.input)
-        trace("upload", f"{len(files)} files: {', '.join(files)[:150]}")
+        trace("upload", f"{len(files)} files: {', '.join(files)[:150]}",
+              *([f"not uploaded (may hold a secret): {', '.join(held)}"] if held else []))
 
+        installed = True
         if (AGENT_DIR / "requirements.txt").exists():
             t = time.monotonic()
             rc, out, err = run(sb, "pip", "install", "--no-cache-dir", "--disable-pip-version-check",
                                "--root-user-action=ignore", "--progress-bar=off", "-q",
                                "-r", "/workspace/agent/requirements.txt", timeout=600)
-            if rc != 0:
+            if rc != 0:  # usually a missing egress rule: the proof below lists the refused requests
                 trace("install", "pip install failed:", *err.strip().splitlines()[-10:])
-                reason = "job failed: pip install"
-                return 1
-            trace("install", f"requirements installed in {time.monotonic() - t:.1f} s")
+                reason, installed = "job failed: pip install", False
+            else:
+                trace("install", f"requirements installed in {time.monotonic() - t:.1f} s")
 
-        # Detached, and followed from byte offsets: a streamed exec's connection can drop while the agent is
-        # silent (a long model call); this stream reconnects and misses nothing, and the agent runs on regardless.
-        ex = sb.exec(*ENTRY, detach=True, timeout=AGENT_TIMEOUT, workdir="/workspace",
-                     idempotency_key=f"{sb.id}:agent")
-        rc, out_buf, err_buf = -1, "", ""
-        for ev in ex.stream():
-            if ev.type == "stdout":
-                out_buf += ev.data
-                while "\n" in out_buf:
-                    line, out_buf = out_buf.split("\n", 1)
-                    trace("agent", line.rstrip()[:200])
-            elif ev.type == "stderr":
-                err_buf += ev.data
-            elif ev.type == "exit":
-                rc = ev.exit_code if ev.exit_code is not None else -1
-                if ev.timed_out:
-                    trace("agent", f"still running after {AGENT_TIMEOUT} s")
-        if out_buf.strip():
-            trace("agent", out_buf.rstrip()[:200])
-        if rc != 0:
-            trace("agent", f"exit code {rc}", *err_buf.strip().splitlines()[-10:])
+        if installed:
+            # Detached, and followed from byte offsets: a streamed exec's connection can drop while the agent is
+            # silent (a long model call); this stream reconnects and misses nothing, and the agent runs on regardless.
+            ex = sb.exec(*ENTRY, detach=True, timeout=AGENT_TIMEOUT, workdir="/workspace",
+                         idempotency_key=f"{sb.id}:agent")
+            rc, out_buf, err_buf = -1, "", ""
+            for ev in ex.stream():
+                if ev.type == "stdout":
+                    out_buf += ev.data
+                    while "\n" in out_buf:
+                        line, out_buf = out_buf.split("\n", 1)
+                        trace("agent", line.rstrip()[:200])
+                elif ev.type == "stderr":
+                    err_buf += ev.data
+                elif ev.type == "exit":
+                    rc = ev.exit_code if ev.exit_code is not None else -1
+                    if ev.timed_out:
+                        trace("agent", f"still running after {AGENT_TIMEOUT} s")
+            if out_buf.strip():
+                trace("agent", out_buf.rstrip()[:200])
+            if rc != 0:
+                trace("agent", f"exit code {rc}", *err_buf.strip().splitlines()[-10:])
 
-        rc_ls, listing, _ = run(sb, "find", OUT, "-type", "f")
-        for path in sorted(listing.split()) if rc_ls == 0 else []:
-            outputs[path] = sb.read_file(path)
-        trace("output", *[f"{k} ({len(v):,} bytes)" for k, v in outputs.items()] or ["nothing under " + OUT])
-        reason = "job succeeded" if rc == 0 and outputs else f"job failed: exit code {rc}, {len(outputs)} outputs"
+            rc_ls, listing, _ = run(sb, "find", OUT, "-type", "f", "-print0")
+            for path in sorted(p for p in listing.split("\0") if p) if rc_ls == 0 else []:
+                outputs[path] = sb.read_file(path)
+            trace("output", *[f"{k} ({len(v):,} bytes)" for k, v in outputs.items()] or ["nothing under " + OUT])
+            reason = "job succeeded" if rc == 0 and outputs else f"job failed: exit code {rc}, {len(outputs)} outputs"
     finally:
         sb.terminate(reason=reason[:120])  # always; the reason becomes the sandbox's exit reason
     trace("end", f"{sb.status}: {sb.exit_reason}",
@@ -182,14 +217,20 @@ def main() -> int:
 
     out_dir = HERE / "runs" / sb.id
     out_dir.mkdir(parents=True, exist_ok=True)
-    for path, data in outputs.items():
-        (out_dir / Path(path).name).write_bytes(data)
+    for path, data in outputs.items():  # keep the paths under OUT, so out/a/x.md and out/b/x.md both survive
+        rel = Path(path).relative_to(OUT)
+        if ".." in rel.parts:
+            continue
+        dest = out_dir / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(data)
     (out_dir / "proof.json").write_text(json.dumps({
         "sandbox": sb.id, "node": sb.node, "image": sb.image.ref, "exit_reason": sb.exit_reason,
         "retained": [f.path for f in sb.retained], "usage": usage, "egress": egress,
         "denied": [{k: d.get(k) for k in ("method", "host", "path", "reason")} for d in denied],
     }, indent=2) + "\n")
-    trace("saved", f"runs/{sb.id}/: {', '.join([Path(p).name for p in outputs] + ['proof.json', 'trace.txt'])}")
+    saved = [Path(p).relative_to(OUT).as_posix() for p in outputs] + ["proof.json", "trace.txt"]
+    trace("saved", f"runs/{sb.id}/: {', '.join(saved)}")
     (out_dir / "trace.txt").write_text("\n".join(trace.lines) + "\n")
     return 0 if reason == "job succeeded" else 1
 

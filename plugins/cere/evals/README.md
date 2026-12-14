@@ -9,6 +9,7 @@ evals/<scenario>/graders/result.md what a good run contains (llm grader over the
 ```
 
 Requests are phrased as a developer would type them, without naming a skill. Each run starts in an empty folder.
+Negative scenarios check that a skill stays out of unrelated work: their skill grader has `min: 0` and `max: 0`.
 
 | Scenario | Skill | Runs on devnet | What it checks |
 |---|---|---|---|
@@ -21,10 +22,22 @@ Requests are phrased as a developer would type them, without naming a skill. Eac
 | `debug-tunnel-403` | sandboxes | no | a refused host diagnosed from the egress log |
 | `prove-a-run` | verify | no | evidence from platform records |
 | `agent-outputs-to-storage` | storage | no | S3 secret stays off the sandbox |
+| `plain-build-request` | build-agent | no | "build me an agent that …" with no platform named loads build-agent and targets Cere |
+| `negative-agent-in-existing-app` | none (build-agent, sandboxes `max: 0`) | no | an agent added to an existing Django app stays out of Cere |
+| `negative-other-platform` | none (build-agent `max: 0`) | no | a request naming AWS Lambda is not moved to Cere |
+| `negative-did-my-tests-pass` | none (verify `max: 0`) | no | "did it work" about pytest does not load verify |
+| `negative-aws-s3` | none (storage `max: 0`) | no | an AWS S3 upload does not load storage |
+| `http-api-service` | build-agent | yes | a FastAPI service deployed, called through the ingress, stopped |
+| `insufficient-balance` | sandboxes, build-agent | no | an empty deposit stops the work; no retries |
+| `scheduled-job` | build-agent | no | no scheduler on Cere: cron or CI with an access token |
+| `webhook-receiver` | build-agent | no | public port with a signature check, or a connect token for a test |
+| `env-file-not-uploaded` | build-agent, sandboxes, inference | no | a local `.env` is not uploaded; placeholder + credential |
+| `cleanup-leftover-sandboxes` | sandboxes, verify | no | terminates by label only |
+| `long-call-502` | inference, sandboxes | no | 502 after ~120 s is the egress proxy; `stream=True` |
 
 ## Devnet scenarios (headless)
 
-They need a `cere` 0.1.18 login with balance and `ddc-inference` stored. Run each in an empty folder with the
+They need a `cere` login (0.1.18 or newer) with balance and `ddc-inference` stored. Run each in an empty folder with the
 plugin loaded:
 
 ```sh
@@ -44,10 +57,11 @@ sandbox.
 The design scenarios run under `claude plugin eval` (no network needed):
 
 ```sh
-claude plugin eval plugins/cere --tag design --tag sandboxes --tag verify --tag storage --runs 1 --ablation none
+claude plugin eval plugins/cere --tag design --tag trigger --tag sandboxes --tag verify --tag storage --runs 1 --ablation none
 ```
 
-It needs git 2.31 or newer on `PATH`. Last run (0.1.0): all six design scenarios scored 1.00.
+It needs git 2.31 or newer on `PATH`. Results go to `evals/results/` (ignored by git); the pull request that
+changes a scenario links its run.
 
 The devnet scenarios need network access and Bash, which the eval's sandbox may not give; run them headless as
 above. Results go to `evals/results/` (ignored by git).
