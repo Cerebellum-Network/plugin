@@ -4,7 +4,7 @@
 2. Every relative Markdown link points at a file in the repository.
 3. Every concrete http(s) URL answers 200 without credentials, and every docs page the skills name
    (`https://docs.<domain>/...md` or a backticked `/path.md`) exists on the docs site of the network in
-   plugins/cere/skills/sandboxes/references/network.md. API endpoints that need a key are not fetched.
+   skills/sandboxes/references/network.md. API endpoints that need a key are not fetched.
 
 --offline skips step 3. Exits non-zero on any failure. Standard library only.
 """
@@ -19,7 +19,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-NETWORK = ROOT / "plugins/cere/skills/sandboxes/references/network.md"
+NETWORK = ROOT / "skills/sandboxes/references/network.md"
 TEXT = {".md", ".py", ".json", ".ts", ".html", ".js", ".txt", ".yml", ".yaml", ".toml"}
 SKIP_FILES = {"package-lock.json"}
 PRIVATE = re.compile(
@@ -30,9 +30,11 @@ URL = re.compile(r"https?://[^\s)\]>\"'`,|\\]+")
 DOC_PATH = re.compile(r"`(/(?:sandboxes|inference|storage|reference|experimental|concepts|get-started|quickstart|index)"
                       r"(?:/[a-z0-9-]+)*\.md)`")
 MD_LINK = re.compile(r"\]\(([^)\s]+)\)")
-# Not fetched: placeholders, local addresses, this repository (public once released), endpoints that need a key.
+# Not fetched: placeholders, local addresses, regex text in shell snippets, this repository (public once released),
+# endpoints that need a key, and the setup prompt (published with the developer docs; drop it from here once
+# https://docs.<domain>/agent-setup.md answers 200).
 NO_FETCH = re.compile(
-    r"[<{$…]|\.\.\.|localhost|127\.0\.0\.1|0\.0\.0\.0|example\.(?:com|test)|\bsbx\b|/sb-|"
+    r"[<{$…(]|\.\.\.|localhost|127\.0\.0\.1|0\.0\.0\.0|example\.(?:com|test)|\bsbx\b|/sb-|/agent-setup\.md|"
     r"github\.com/Cerebellum-Network/plugin|raw\.githubusercontent\.com/Cerebellum-Network/plugin|"
     r"agent-gateway|inference-gateway\.[^/]+/(?:openai|anthropic|api/v1/limits)|ddc-s3-gateway\.|"
     r"developer\.[^/]+/(?:cli|access-tokens)|registry\.npmjs\.org|pypi\.org/(?:simple|pypi)|files\.pythonhosted\.org|"

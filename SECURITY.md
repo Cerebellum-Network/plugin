@@ -10,9 +10,9 @@ when a fix is out.
 
 ## What is in scope
 
-- The plugin's hooks (`plugins/cere/hooks/`), in particular a way to get a real credential into a Cere sandbox that
+- The plugin's hooks (`hooks/`), in particular a way to get a real credential into a Cere sandbox that
   the PreToolUse guard should have refused.
-- The templates and examples (`plugins/cere/skills/build-agent/`), for example a driver that uploads or prints a
+- The templates and examples (`skills/build-agent/`), for example a driver that uploads or prints a
   secret.
 - Skill text that leads Claude to expose a key, a login or access token, or a connect token.
 

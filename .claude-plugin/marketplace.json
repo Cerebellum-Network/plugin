@@ -1,4 +1,5 @@
 {
+  "$schema": "https://code.claude.com/schemas/marketplace.json",
   "name": "cere",
   "owner": {
     "name": "Cere Network",
@@ -10,10 +11,10 @@
   "plugins": [
     {
       "name": "cere",
-      "source": "./plugins/cere",
-      "description": "Build, deploy and verify agents and apps on Cere sandboxes, inference and storage.",
+      "source": "./",
+      "description": "Build, deploy and verify agents and apps on Cere sandboxes, inference and storage: jobs, APIs, MCP and A2A servers, live voice and camera agents.",
       "category": "development",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "homepage": "https://github.com/Cerebellum-Network/plugin#readme",
       "repository": "https://github.com/Cerebellum-Network/plugin",
       "license": "Apache-2.0"

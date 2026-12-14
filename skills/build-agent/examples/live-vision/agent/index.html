@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live camera</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 52rem; margin: 2rem auto; padding: 0 1rem; }
+  button { font: inherit; padding: .45rem 1rem; }
+  input[type=text] { font: inherit; width: 100%; box-sizing: border-box; padding: .4rem; margin: .5rem 0; }
+  .row { display: flex; gap: 1.2rem; align-items: flex-start; }
+  video { width: 320px; background: #111; border-radius: 6px; }
+  #log { flex: 1; } #status { color: #666; margin-left: .6rem; }
+  .obs { margin: .25rem 0; } .obs .t { color: #888; font-size: .85em; margin-right: .4rem; }
+  .event { font-weight: 600; color: #b00020; } #summary { margin-top: 1rem; padding: .6rem; background: #f4f4f4; }
+</style>
+</head>
+<body>
+<h1>Live camera</h1>
+<label>Watch for <input id="task" type="text" value="Tell me when someone holds up a phone."></label>
+<p><button id="go">Start the camera</button> <button id="end" disabled>End</button><span id="status">Ready</span></p>
+<div class="row"><video id="video" autoplay muted playsinline></video><div id="log"></div></div>
+<div id="summary" hidden></div>
+<script>
+// Camera -> one JPEG (640 px wide) a second -> WebSocket /ws on this page's host. The server analyses the newest frame
+// whenever its model is free and answers observation messages; End asks for a summary (see server.py). Opened through
+// the sandbox ingress with ?sbx_token=..., the page has a cookie that lets its WebSocket in.
+const $ = (id) => document.getElementById(id);
+const EVERY_MS = 1000, WIDTH = 640;
+let ws = null, stream = null, timer = null;
+
+function note(o) {
+  const p = document.createElement("p"); p.className = "obs" + (o.event ? " event" : "");
+  const t = document.createElement("span"); t.className = "t"; t.textContent = `${o.at}s (${o.seconds}s)`;
+  p.appendChild(t); p.appendChild(document.createTextNode(o.summary)); $("log").prepend(p);
+}
+
+async function start() {
+  stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 } }, audio: false });
+  $("video").srcObject = stream;
+  const sock = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
+  sock.binaryType = "arraybuffer";
+  sock.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.type === "observation") note(m);
+    if (m.type === "error") $("status").textContent = m.message;
+    if (m.type === "result") {
+      $("summary").hidden = false;
+      $("summary").textContent = `${m.frames_analysed} of ${m.frames_in} frames analysed, ${m.events.length} events. ${m.summary}`;
+      $("status").textContent = "Done";
+    }
+  };
+  await new Promise((ok, fail) => { sock.onopen = ok; sock.onerror = () => fail(new Error("cannot reach /ws")); });
+  ws = sock;
+  ws.send(JSON.stringify({ type: "task", text: $("task").value }));
+  const canvas = document.createElement("canvas");
+  timer = setInterval(() => {
+    const v = $("video"); if (!v.videoWidth || ws.readyState !== WebSocket.OPEN) return;
+    canvas.width = WIDTH; canvas.height = Math.round(WIDTH * v.videoHeight / v.videoWidth);
+    canvas.getContext("2d").drawImage(v, 0, 0, canvas.width, canvas.height);
+    canvas.toBlob((b) => b && b.arrayBuffer().then((buf) => ws.send(buf)), "image/jpeg", 0.75);
+  }, EVERY_MS);
+  $("go").disabled = true; $("end").disabled = false; $("status").textContent = "Watching";
+}
+
+function end() {
+  clearInterval(timer);
+  if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "end" }));
+  if (stream) stream.getTracks().forEach((t) => t.stop());
+  $("go").disabled = false; $("end").disabled = true; $("status").textContent = "Summarising";
+}
+
+$("task").onchange = () => ws && ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify({ type: "task", text: $("task").value }));
+$("go").onclick = () => start().catch((e) => { $("status").textContent = e.message; });
+$("end").onclick = end;
+</script>
+</body>
+</html>

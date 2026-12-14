@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live transcript</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 44rem; margin: 2rem auto; padding: 0 1rem; }
+  button, label.btn { font: inherit; padding: .45rem 1rem; border: 1px solid #888; border-radius: 6px; background: #fff; cursor: pointer; }
+  #status { color: #666; margin-left: .6rem; }
+  .line { margin: .3rem 0; } .t { color: #888; font-size: .85em; margin-right: .5rem; } .who { font-weight: 600; margin-right: .4rem; }
+  #partial { color: #888; font-style: italic; min-height: 1.5em; }
+  input[type=file] { display: none; }
+</style>
+</head>
+<body>
+<h1>Live transcript</h1>
+<p>
+  <button id="mic">Use the microphone</button>
+  <label class="btn">Play a file<input id="file" type="file" accept="audio/*"></label>
+  <button id="end" disabled>End</button>
+  <button id="save" disabled>Download result</button>
+  <span id="status">Ready</span>
+</p>
+<div id="lines"></div>
+<div id="partial"></div>
+<script>
+// Audio -> 16 kHz mono PCM16 in 100 ms binary frames -> WebSocket /ws on this page's host. {"type":"end"} on End.
+// The server answers partial, line, finishing and result messages (see server.py). Opened through the sandbox
+// ingress with ?sbx_token=..., the page has a cookie that lets its WebSocket in.
+const WORKLET = `
+class Pcm16 extends AudioWorkletProcessor {
+  constructor() { super(); this.ratio = sampleRate / 16000; this.pos = 0; this.sum = 0; this.n = 0;
+                  this.buf = new Int16Array(1600); this.fill = 0; }
+  process(inputs) {
+    const ch = inputs[0][0];
+    if (!ch) return true;
+    for (let i = 0; i < ch.length; i++) {
+      this.sum += ch[i]; this.n++; this.pos++;
+      if (this.pos >= this.ratio) {
+        const s = Math.max(-1, Math.min(1, this.sum / this.n));
+        this.buf[this.fill++] = s * 0x7fff; this.sum = 0; this.n = 0; this.pos -= this.ratio;
+        if (this.fill === this.buf.length) { this.port.postMessage(this.buf.buffer.slice(0)); this.fill = 0; }
+      }
+    }
+    return true;
+  }
+}
+registerProcessor("pcm16", Pcm16);`;
+
+const $ = (id) => document.getElementById(id);
+let ws = null, ctx = null, stream = null, source = null, result = null;
+const lines = new Map();
+
+function render() {
+  const box = $("lines"); box.textContent = "";
+  for (const l of [...lines.values()].sort((a, b) => a.t0 - b.t0)) {
+    const p = document.createElement("p"); p.className = "line";
+    const t = document.createElement("span"); t.className = "t"; t.textContent = l.t0.toFixed(1) + "s";
+    p.appendChild(t);
+    if (l.speaker) { const w = document.createElement("span"); w.className = "who"; w.textContent = l.speaker; p.appendChild(w); }
+    p.appendChild(document.createTextNode(l.text || "")); box.appendChild(p);
+  }
+}
+
+async function connect() {
+  const sock = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
+  sock.binaryType = "arraybuffer";
+  sock.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.type === "partial") $("partial").textContent = m.text;
+    if (m.type === "line") { lines.set(m.id, m); $("partial").textContent = ""; render(); }
+    if (m.type === "finishing") $("status").textContent = "Finding the speakers";
+    if (m.type === "result") {
+      result = m; lines.clear(); m.segments.forEach((s) => lines.set(s.id, s)); render();
+      $("status").textContent = `${m.speakers.length} speakers, ${m.duration.toFixed(0)} s`; $("save").disabled = false;
+    }
+  };
+  sock.onclose = () => { if (!result) $("status").textContent = "Disconnected"; };
+  await new Promise((ok, fail) => { sock.onopen = ok; sock.onerror = () => fail(new Error("cannot reach /ws")); });
+  ws = sock;
+}
+
+async function start(fromFile) {
+  lines.clear(); render(); result = null; $("save").disabled = true;
+  await connect();
+  ctx = new AudioContext();
+  await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" })));
+  const node = new AudioWorkletNode(ctx, "pcm16");
+  node.port.onmessage = (e) => { if (ws && ws.readyState === WebSocket.OPEN) ws.send(e.data); };
+  if (fromFile) {
+    const buf = await ctx.decodeAudioData(await fromFile.arrayBuffer());
+    source = ctx.createBufferSource(); source.buffer = buf;
+    source.connect(node); source.connect(ctx.destination); source.onended = end; source.start();
+  } else {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    ctx.createMediaStreamSource(stream).connect(node);
+  }
+  $("mic").disabled = true; $("end").disabled = false; $("status").textContent = "Listening";
+}
+
+function end() {
+  if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "end" }));
+  if (stream) stream.getTracks().forEach((t) => t.stop());
+  if (source) { source.onended = null; try { source.stop(); } catch (_) {} }
+  if (ctx) ctx.close();
+  stream = source = ctx = null;
+  $("mic").disabled = false; $("end").disabled = true; $("status").textContent = "Finishing";
+}
+
+const fail = (e) => { $("status").textContent = e.message; $("mic").disabled = false; };
+$("mic").onclick = () => start(null).catch(fail);
+$("file").onchange = (e) => e.target.files[0] && start(e.target.files[0]).catch(fail);
+$("end").onclick = end;
+$("save").onclick = () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(result, null, 2)], { type: "application/json" }));
+  a.download = "transcript.json"; a.click();
+};
+</script>
+</body>
+</html>
