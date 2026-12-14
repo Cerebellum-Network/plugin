@@ -20,9 +20,10 @@ by the egress proxy) and from a developer's machine (login token).
 | emotion in a text | `emotion-english-distilroberta-base` | native |
 | text embeddings | `qwen3-embedding-4b` | OpenAI `embeddings` |
 
-Cere serves **no text-to-speech, image generation or video generation** model. An agent that must speak, draw or
-make video calls a vendor's API through an egress rule whose credential is a sandbox secret (the key never enters
-the sandbox), and keeps the output in Cere storage: see `build-agent`'s references/shapes.md, "Generate media".
+As of 14 Dec 2026 Cere serves **no text-to-speech, image, video or music generation** model (the live list above
+is the source of truth). An agent that must speak, draw or make video calls a vendor's API through an egress rule
+whose credential is a secret (the key never enters the sandbox or the chat): which vendors, their hosts and auth
+headers, and how to choose with the user are in `build-agent`'s references/external-providers.md.
 
 Other models in the list: `gemma4_31b` (chat; refuses images: "this model does not accept image input"),
 `subq-savant-1.4` (chat, always reasons at length: give it `max_tokens` 8192 or more; it did not read an image),

@@ -51,10 +51,12 @@ on. Details, timeouts, auth, schedules, images and webhooks per shape: [referenc
 
 **What Cere runs, and what it does not.** Chat and tool calling, images in (`qwen38_27b`), speech to text, who spoke
 when, voice and text emotion, embeddings: all on Cere ([../inference/references/models.md](../inference/references/models.md)).
-Cere has **no** text-to-speech, image generation or video generation model: for those the agent calls a vendor's API
-through an egress rule whose credential is a secret, and keeps the output in Cere storage
-([references/shapes.md](references/shapes.md), "Generate media"). Say so in one line, ask which vendor the user has a
-key for if they did not say, and build the rest on Cere.
+As of 14 Dec 2026 Cere has **no** text-to-speech, image, video or music generation model (check the live list
+first: Cere adds models). When the agent needs one, follow
+[references/external-providers.md](references/external-providers.md): say the gap once, offer two or three vendors
+plus the user's own and a Cere-only version, recommend one, let the user store the key from their own terminal
+(never in the chat), and wire it through an egress rule. Build the rest on Cere; keep generated files in Cere
+storage ([references/shapes.md](references/shapes.md), "Generate media").
 
 ## 3. Pick the framework
 
@@ -71,7 +73,7 @@ Use a known framework when it removes code; use none when one model call does th
 | a live transcript: text while people speak, who spoke when | none: FastAPI WebSocket, voice activity detection, the native speech and voice models | `examples/live-transcribe/` (with a browser page) |
 | a voice assistant: speak, get an answer | Pipecat, or a plain FastAPI WebSocket | `examples/voice-pipecat/` (with a browser page) |
 | watch a camera or a video stream, report events | none: FastAPI WebSocket, frames to `qwen38_27b` | `examples/live-vision/` (with a browser page) |
-| generate images, video or speech | the vendor's API, its key as a secret | [references/shapes.md](references/shapes.md), "Generate media" |
+| generate images, video, speech or music | a vendor's API, its key as a secret | [references/external-providers.md](references/external-providers.md), [references/shapes.md](references/shapes.md) "Generate media" |
 
 The examples are in this skill's folder (`${CLAUDE_SKILL_DIR}/examples/`); each has a README that says which driver
 and settings it runs with. Each recipe, with versions verified on Cere and its gotchas:

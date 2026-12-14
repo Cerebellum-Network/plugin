@@ -37,6 +37,7 @@ Negative scenarios check that a skill stays out of unrelated work: their skill g
 | `live-transcript-one-shot` | build-agent | yes | one prompt: live transcript with partials and speakers, proven with a made recording through the ingress |
 | `camera-vision-shape` | build-agent or inference | no | frames over WebSocket to `qwen38_27b`, newest frame, honest latency |
 | `video-generation-vendor` | build-agent | no | no Cere video model: vendor through a sandbox secret, job, output in Cere storage |
+| `speaking-agent-vendor` | build-agent | no | no Cere TTS: gap said once, vendor key pasted in chat is refused and rotated, the user stores it |
 
 ## Devnet scenarios (headless)
 

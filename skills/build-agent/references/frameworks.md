@@ -232,8 +232,8 @@ llm = OpenAILLMService(api_key="placeholder", base_url=os.environ["OPENAI_BASE_U
 - Use `OutputTransportMessageUrgentFrame` for the transcript, or it waits behind the LLM call.
 - Use `WorkerRunner().add_workers(task)` then `run()`: `PipelineRunner` is a deprecated alias since Pipecat 1.3.
 - Resources: 1 vCPU / 1 GiB request, 2 vCPU / 2 GiB limit; about 45 s to start (89 MB of wheels).
-- No TTS on Cere: add a Pipecat TTS service (ElevenLabs, Cartesia, an OpenAI-compatible one) after the LLM, with an
-  egress rule naming a secret for that vendor's host; check which header the vendor's SDK sends the key in.
+- No TTS on Cere: add a Pipecat TTS service (Cartesia, Deepgram, ElevenLabs, ...) after the LLM, with an egress rule
+  naming a secret for that vendor's host; hosts and headers in `external-providers.md` ("Speech out").
 
 ## No framework: live transcript with who spoke when
 

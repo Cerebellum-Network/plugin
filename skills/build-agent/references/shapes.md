@@ -118,25 +118,26 @@ A service that a third party (GitHub, Stripe, Slack, Cere's own `cere webhook`) 
   parallel (keep under 8 calls in flight).
 - Requests: a 15 s utterance is a 640 KB body and 2.4 MB worked from a sandbox; inference allows 32 MiB and 5 minutes
   per call, so a recording of several minutes is one call.
-- Text to speech: Cere serves no TTS model. Return text, or call a vendor's TTS (next section).
+- Text to speech: Cere serves no TTS model. Return text, or call a vendor's TTS: hosts and headers in
+  `external-providers.md`, "Speech out".
 - WebSockets out of the sandbox (to a vendor) work through the egress proxy like any request: the rule needs `GET`
-  on the host.
+  on the host, and the proxy adds the secret's header to the upgrade (checked on devnet, 14 Dec 2026).
 
 ## Generate media (images, video, speech)
 
-Cere serves no image, video or speech generation model, so the agent calls a vendor the user has an account with:
+Cere serves no image, video, speech or music generation model, so the agent calls a vendor: which ones, their hosts
+and headers, and how to choose with the user are in `external-providers.md`.
 
-- **The key is a secret**, never in the sandbox: the user stores it from their shell,
-  `printenv VENDOR_API_KEY | cere secret set <vendor> --header Authorization --host api.<vendor>.com --bearer-stdin`
-  (check which header the vendor's API takes the key in: `Authorization: Bearer`, `x-api-key`, ...), and the egress
-  rule names it: `cere.Allow("api.<vendor>.com", ["POST", "GET"], path_prefix="/v1/", credential="<vendor>")`. The
-  code sends a placeholder. Never ask for the key in the chat.
+- **The key is a secret**, never in the sandbox or the chat: the user stores it from their own terminal (the
+  commands are in `external-providers.md`, "Storing a vendor key"), and the egress rule names it:
+  `cere.Allow("<api host>", ["POST", "GET"], path_prefix="/", credential="<name>")`. The code sends a placeholder.
 - **Generation is slow** (video: minutes): run it as a job (`templates/job/run.py`) that submits the request, polls
   the vendor's job with backoff, downloads the result, writes it under `/workspace/out/`, and exits. A long poll needs
   the sandbox `timeout` to cover it.
 - **Keep the output in Cere storage**, not only in the sandbox: the driver uploads `runs/<id>/out/` to the user's
-  bucket after the run (`../../storage/SKILL.md`) and shares a presigned URL. The vendor's download URL usually
-  needs its host in the egress rules too (often a CDN host: read the egress log's refusals and add it).
+  bucket after the run (`../../storage/SKILL.md`) and shares a presigned URL. The vendor's download URL often needs
+  its host in the egress rules too (a media or CDN host: `external-providers.md` names the known ones; otherwise read
+  the egress log's refusal and add it).
 - Use Cere for the rest: write the prompt or storyboard with a chat model on Cere, check the result with
   `qwen38_27b` (frames of a video: ffmpeg in the sandbox, which `python:3.12-slim` lacks: `apt-get` needs the Debian
   hosts in the rules, or use an image that has it).
