@@ -17,9 +17,15 @@
   14 Dec: `glm-5.4` (fast, no reasoning tokens), `qwen38_27b` (the chat model that takes images; `gemma4_31b` refuses
   them), the native `/api/v1/inference` bodies for parakeet, pyannote, titanet, speech emotion, speech style and text
   emotion. Request bodies of 2.4 MB answered from a sandbox.
-- **What Cere does not run**: no text-to-speech, image or video generation model. `build-agent` says so and builds the
-  rest on Cere; shapes.md "Generate media" covers a vendor's API with its key as a sandbox secret, a polling job, and
-  the output kept in Cere storage.
+- **What Cere does not run**: no text-to-speech, image, video or music generation model. `build-agent` says so once
+  and builds the rest on Cere. `references/external-providers.md` says how to choose a vendor with the user (two or
+  three options, their own, or a Cere-only version; cost and where the data goes), how the user stores the key from
+  their own terminal (never through the chat), and per capability each vendor's API and media hosts and auth header,
+  from their docs on 14 Dec 2026. shapes.md "Generate media" covers the polling job and keeping the output in Cere
+  storage. Eval: `speaking-agent-vendor`.
+- **`ddc-inference` only when needed**: the drivers check the secrets their egress rules name, so an agent that calls
+  none of Cere's models needs no stored login. The egress proxy adds a secret's header to WebSocket upgrades too
+  (checked on devnet), so vendors' streaming speech APIs work through it.
 - `build-agent` loads for voice, live transcription, camera, video and media-generation requests, and proves a live
   agent with a recording it makes (two `say` voices, ffmpeg, Pillow), then opens the page for the user without
   showing the token.
