@@ -19,10 +19,10 @@
   emotion. Request bodies of 2.4 MB answered from a sandbox.
 - **What Cere does not run**: no text-to-speech, image, video or music generation model. `build-agent` says so once
   and builds the rest on Cere. `references/external-providers.md` says how to choose a vendor with the user (two or
-  three options, their own, or a Cere-only version; cost and where the data goes), how the user stores the key from
-  their own terminal (never through the chat), and per capability each vendor's API and media hosts and auth header,
-  from their docs on 14 Dec 2026. shapes.md "Generate media" covers the polling job and keeping the output in Cere
-  storage. Eval: `speaking-agent-vendor`.
+  three options, their own, or a Cere-only version; the plan shows the recommended one's secret and egress rule; cost
+  and where the data goes), how the user stores the key from their own terminal (never through the chat), and per
+  capability each vendor's API and media hosts and auth header, from their docs on 14 Dec 2026. shapes.md "Generate
+  media" covers the polling job and keeping the output in Cere storage. Eval: `speaking-agent-vendor`.
 - **`ddc-inference` only when needed**: the drivers check the secrets their egress rules name, so an agent that calls
   none of Cere's models needs no stored login. The egress proxy adds a secret's header to WebSocket upgrades too
   (checked on devnet), so vendors' streaming speech APIs work through it.

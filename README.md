@@ -18,8 +18,8 @@ Set up Cere for me: fetch and follow https://docs.compute.dev.ddcdragon.com/agen
 ```
 
 The agent installs this plugin and the `cere` command, signs you in (you approve in the Developer Console with your
-wallet) and runs one sandbox to check your account. The Developer Console shows the same line with a
-**Copy** button. The steps it follows, by hand, are below.
+wallet) and runs one sandbox to check your account. The Developer Console shows the same line on its **Home**
+page, with **Copy prompt**. The steps it follows, by hand, are below.
 
 ## Before you start
 

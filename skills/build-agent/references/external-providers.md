@@ -14,7 +14,9 @@ options, listed alphabetically within each capability, not endorsements.
 3. **Ask one question, not an interview:** offer two or three options from the tables below, "a provider you
    already have an account with", and the Cere-only version. Recommend one with a one-line reason tied to the
    request (latency for a voice agent, one account for several media types, quality). If the user names a vendor,
-   use it. Don't pick silently.
+   use it. Don't pick silently. Write the plan with the recommended option filled in: the secret name, the command
+   that stores it (next section) and the egress rule that names it for the API and media hosts, so the user sees the
+   whole wiring before choosing; another choice changes only those lines.
 4. **Say what it costs and where the data goes:** calls bill to the user's account with that vendor (link its pricing
    page; don't quote prices), and the user's text, audio or images go to that vendor. Get a go before the first
    expensive generation (video, long audio).
