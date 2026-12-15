@@ -20,28 +20,39 @@ jobs:
       - name: JSON manifests parse
         run: |
           set -euo pipefail
-          for f in .claude-plugin/marketplace.json plugins/cere/.claude-plugin/plugin.json plugins/cere/.codex-plugin/plugin.json plugins/cere/hooks/hooks.json; do
+          for f in .claude-plugin/marketplace.json .claude-plugin/plugin.json .codex-plugin/plugin.json .agents/plugins/marketplace.json hooks/hooks.json; do
             python3 -c "import json,sys; json.load(open(sys.argv[1]))" "$f"
           done
+
+      - name: Codex marketplace lists this repository's cere plugin
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          m = json.load(open('.agents/plugins/marketplace.json'))
+          p = next(p for p in m['plugins'] if p['name'] == 'cere')
+          assert m['name'] == 'cere', m['name']
+          assert p['source'] == {'source': 'url', 'url': 'https://github.com/Cerebellum-Network/plugin.git'}, p['source']
+          PY
 
       - name: Plugin, Codex and marketplace versions agree
         run: |
           set -euo pipefail
-          a=$(python3 -c "import json; print(json.load(open('plugins/cere/.claude-plugin/plugin.json'))['version'])")
-          b=$(python3 -c "import json; print(json.load(open('plugins/cere/.codex-plugin/plugin.json'))['version'])")
+          a=$(python3 -c "import json; print(json.load(open('.claude-plugin/plugin.json'))['version'])")
+          b=$(python3 -c "import json; print(json.load(open('.codex-plugin/plugin.json'))['version'])")
           c=$(python3 -c "import json; print(next(p['version'] for p in json.load(open('.claude-plugin/marketplace.json'))['plugins'] if p['name']=='cere'))")
           [ "$a" = "$b" ] && [ "$a" = "$c" ] || { echo "::error::version mismatch: plugin $a, codex $b, marketplace $c"; exit 1; }
 
       - name: CHANGELOG has an entry for the version
         run: |
           set -euo pipefail
-          v=$(python3 -c "import json; print(json.load(open('plugins/cere/.claude-plugin/plugin.json'))['version'])")
-          grep -q "^## $v\$" plugins/cere/CHANGELOG.md || { echo "::error::CHANGELOG.md has no '## $v' entry"; exit 1; }
+          v=$(python3 -c "import json; print(json.load(open('.claude-plugin/plugin.json'))['version'])")
+          grep -q "^## $v\$" CHANGELOG.md || { echo "::error::CHANGELOG.md has no '## $v' entry"; exit 1; }
 
       - name: SKILL.md frontmatter
         run: |
           set -euo pipefail
-          for f in plugins/cere/skills/*/SKILL.md; do
+          for f in skills/*/SKILL.md; do
             head -1 "$f" | grep -q '^---$' || { echo "::error file=$f::missing frontmatter"; exit 1; }
             grep -q '^name:' "$f" || { echo "::error file=$f::missing name"; exit 1; }
             grep -q '^description:' "$f" || { echo "::error file=$f::missing description"; exit 1; }
@@ -51,23 +62,23 @@ jobs:
         run: |
           set -euo pipefail
           pip install -q pyyaml
-          for d in plugins/cere/evals/*/; do
+          for d in evals/*/; do
             [ -f "$d/prompt.md" ] && ls "$d"/graders/*.md >/dev/null || { echo "::error::$d needs prompt.md and graders/*.md"; exit 1; }
           done
-          python3 -c "import glob, sys, yaml; [yaml.safe_load(open(f).read().split('---\n')[1]) for f in glob.glob('plugins/cere/evals/*/prompt.md') + glob.glob('plugins/cere/evals/*/graders/*.md')]"
+          python3 -c "import glob, sys, yaml; [yaml.safe_load(open(f).read().split('---\n')[1]) for f in glob.glob('evals/*/prompt.md') + glob.glob('evals/*/graders/*.md')]"
 
       - name: Python compiles (hooks, templates, examples, scripts)
-        run: python3 -m compileall -q plugins/cere/hooks plugins/cere/skills scripts
+        run: python3 -m compileall -q hooks skills scripts
 
       - name: Hook tests
-        run: python3 plugins/cere/hooks/test_guard.py
+        run: python3 hooks/test_guard.py
 
       - name: Hooks run on the oldest supported Python (3.9, via uv)
         run: |
           set -euo pipefail
           pip install -q uv
-          uv run --no-project --python 3.9 python plugins/cere/hooks/test_guard.py
-          echo '{}' | CERE_NO_UPDATE_CHECK=1 uv run --no-project --python 3.9 python plugins/cere/hooks/check_versions.py
+          uv run --no-project --python 3.9 python hooks/test_guard.py
+          echo '{}' | CERE_NO_UPDATE_CHECK=1 uv run --no-project --python 3.9 python hooks/check_versions.py
 
       - name: No private or dead links
         run: python3 scripts/check_links.py
@@ -77,4 +88,3 @@ jobs:
           set -euo pipefail
           npm install -g @anthropic-ai/claude-code
           claude plugin validate .
-          claude plugin validate plugins/cere

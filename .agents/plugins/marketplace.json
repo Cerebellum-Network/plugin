@@ -1,0 +1,20 @@
+{
+  "name": "cere",
+  "interface": {
+    "displayName": "Cere"
+  },
+  "plugins": [
+    {
+      "name": "cere",
+      "source": {
+        "source": "url",
+        "url": "https://github.com/Cerebellum-Network/plugin.git"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer Tools"
+    }
+  ]
+}

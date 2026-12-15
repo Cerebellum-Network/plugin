@@ -4,3 +4,6 @@ __pycache__/
 .env.*
 .cere/
 runs/
+evals/results/
+node_modules/
+.venv/
