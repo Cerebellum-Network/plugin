@@ -74,7 +74,7 @@ SKIP_FILES = [".env", ".env.*", "*.env", "*.pem", "*.key", "*.p12", "*.pfx", "se
 
 def missing_secrets() -> list[str]:
     """The secrets the rules in EGRESS name that the bucket does not have (none named: no API call)."""
-    named = {r.credential for r in EGRESS if r.credential}
+    named = {name for r in EGRESS for name in r.credentials()}   # credential=, and placeholders=[...] too
     return sorted(named - {s["name"] for s in cere.Secret.list()}) if named else []
 
 

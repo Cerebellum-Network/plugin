@@ -58,6 +58,8 @@ a new session). Check it loaded: `/plugin` lists `cere`.
 
 **Codex** reads the same repository as a plugin marketplace (`.agents/plugins/marketplace.json`, skills only):
 `codex plugin marketplace add https://github.com/Cerebellum-Network/plugin.git`, then `codex plugin add cere@cere`.
+Not yet tested with Codex: CI checks the marketplace file, but no one has run these two commands. If they fail,
+`codex plugin --help` has the current ones.
 **Other agents** that read Agent Skills: copy the folders under `skills/` into the agent's skills folder.
 
 **Without GitHub access.** Get the repository as a zip (a release download, or from a colleague) and unpack it.

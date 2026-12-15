@@ -32,6 +32,12 @@
 - The API answers at `api.<domain>` too (later `cere` releases default to it): the drivers and shell snippets take the
   network from either host name.
 - Evals: `live-transcript-one-shot` (devnet), `camera-vision-shape`, `video-generation-vendor`.
+- The drivers also check secrets named by rules in placeholder mode (`Allow.credentials()`).
+- The live examples:
+  - read a `Retry-After` header that holds an HTTP date;
+  - keep at least one frame in analysis;
+  - send at most four embedding batches at once.
+- CI checks the Codex marketplace file. The README says the Codex route has not been tested yet.
 
 ## 0.2.0
 

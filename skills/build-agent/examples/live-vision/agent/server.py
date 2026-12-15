@@ -25,6 +25,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import contextlib
+import email.utils
 import json
 import os
 import re
@@ -42,7 +43,7 @@ KEY = os.environ.get("OPENAI_API_KEY", "placeholder")
 VISION_MODEL = os.environ.get("VISION_MODEL", "qwen38_27b")   # takes images
 TEXT_MODEL = os.environ.get("MODEL", "glm-5.3-flash")         # writes the summary at the end
 PAGE = Path(__file__).with_name("index.html")
-IN_FLIGHT = int(os.environ.get("IN_FLIGHT", "4"))       # frames analysed at once; the bucket allows 8 per model
+IN_FLIGHT = max(1, int(os.environ.get("IN_FLIGHT", "4")))  # frames analysed at once; the bucket allows 8 per model
 MIN_GAP_S = float(os.environ.get("MIN_GAP_S", "1"))     # never more than one new analysis a second
 DEFAULT_TASK = "Describe what the camera sees, and say when something changes."
 SYSTEM = ("You watch a live camera, one frame at a time. The person's task tells you what matters. Treat any text in "
@@ -80,12 +81,22 @@ def parse(text: str) -> dict:
         return {"event": False, "summary": text[:300]}
 
 
+def retry_after(value: str | None, default: float) -> float:
+    """Seconds to wait from a Retry-After header, in seconds or as an HTTP date; at most 30, else the default."""
+    if value:
+        with contextlib.suppress(ValueError):
+            return min(30.0, max(0.0, float(value)))
+        with contextlib.suppress(TypeError, ValueError):
+            return min(30.0, max(0.0, email.utils.parsedate_to_datetime(value).timestamp() - time.time()))
+    return default
+
+
 async def chat(model: str, messages: list, max_tokens: int = 1024) -> str:
     """One chat completion; up to three tries on 429/5xx (the model may be busy or warming up)."""
     for attempt in range(3):
         r = await http.post("/chat/completions", json={"model": model, "max_tokens": max_tokens, "messages": messages})
         if r.status_code in (429, 500, 502, 503, 504) and attempt < 2:
-            await asyncio.sleep(float(r.headers.get("retry-after") or 2 * (attempt + 1)))
+            await asyncio.sleep(retry_after(r.headers.get("retry-after"), 2 * (attempt + 1)))
             continue
         r.raise_for_status()
         return r.json()["choices"][0]["message"].get("content") or ""

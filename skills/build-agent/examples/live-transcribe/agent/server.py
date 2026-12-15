@@ -64,15 +64,17 @@ PAGE = Path(__file__).with_name("index.html")
 
 http: httpx.AsyncClient
 stt_slots: asyncio.Semaphore        # utterances transcribed at once per process; the bucket allows 8 per model
+embed_slots: asyncio.Semaphore      # embedding batches at once per process, under the same 8-per-model limit
 
 
 @contextlib.asynccontextmanager
 async def lifespan(_: FastAPI):
-    global http, stt_slots
+    global http, stt_slots, embed_slots
     # In a sandbox every request goes through the egress proxy, which re-signs TLS with the CA in SSL_CERT_FILE.
     tls = ssl.create_default_context(cafile=os.environ.get("SSL_CERT_FILE") or None)
     http = httpx.AsyncClient(base_url=GATEWAY, headers={"Authorization": f"Bearer {KEY}"}, timeout=120, verify=tls)
     stt_slots = asyncio.Semaphore(4)
+    embed_slots = asyncio.Semaphore(4)
     yield
     await http.aclose()
 
@@ -244,6 +246,11 @@ class Session:
         log(event="result", lines=len(lines), speakers=len(talk), final_pass_s=round(time.monotonic() - started, 2))
         return result
 
+    @staticmethod
+    async def embed_batch(lines: list[dict]) -> np.ndarray:
+        async with embed_slots:
+            return await embed([ln["clip"] for ln in lines])
+
     async def speakers(self) -> None:
         """Label lines S1, S2, ... by voice: line embeddings grouped by cosine similarity (cluster)."""
         voiced = [ln for ln in self.lines if ln.get("clip")]
@@ -251,7 +258,7 @@ class Session:
             return
         try:
             batches = [voiced[i:i + EMBED_BATCH] for i in range(0, len(voiced), EMBED_BATCH)]
-            vecs = np.vstack(await asyncio.gather(*(embed([ln["clip"] for ln in b]) for b in batches)))
+            vecs = np.vstack(await asyncio.gather(*(self.embed_batch(b) for b in batches)))
         except Exception as e:
             log(event="speakers_failed", error=str(e)[:200])
             return

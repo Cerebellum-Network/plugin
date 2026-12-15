@@ -20,9 +20,20 @@ jobs:
       - name: JSON manifests parse
         run: |
           set -euo pipefail
-          for f in .claude-plugin/marketplace.json .claude-plugin/plugin.json .codex-plugin/plugin.json hooks/hooks.json; do
+          for f in .claude-plugin/marketplace.json .claude-plugin/plugin.json .codex-plugin/plugin.json .agents/plugins/marketplace.json hooks/hooks.json; do
             python3 -c "import json,sys; json.load(open(sys.argv[1]))" "$f"
           done
+
+      - name: Codex marketplace lists this repository's cere plugin
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          m = json.load(open('.agents/plugins/marketplace.json'))
+          p = next(p for p in m['plugins'] if p['name'] == 'cere')
+          assert m['name'] == 'cere', m['name']
+          assert p['source'] == {'source': 'url', 'url': 'https://github.com/Cerebellum-Network/plugin.git'}, p['source']
+          PY
 
       - name: Plugin, Codex and marketplace versions agree
         run: |

@@ -30,11 +30,11 @@ URL = re.compile(r"https?://[^\s)\]>\"'`,|\\]+")
 DOC_PATH = re.compile(r"`(/(?:sandboxes|inference|storage|reference|experimental|concepts|get-started|quickstart|index)"
                       r"(?:/[a-z0-9-]+)*\.md)`")
 MD_LINK = re.compile(r"\]\(([^)\s]+)\)")
-# Not fetched: placeholders, local addresses, regex text in shell snippets, this repository (public once released),
+# Not fetched: placeholders, local addresses, regex text in shell snippets (`https://(api|…)`), this repository,
 # endpoints that need a key, and the setup prompt (published with the developer docs; drop it from here once
 # https://docs.<domain>/agent-setup.md answers 200).
 NO_FETCH = re.compile(
-    r"[<{$…(]|\.\.\.|localhost|127\.0\.0\.1|0\.0\.0\.0|example\.(?:com|test)|\bsbx\b|/sb-|/agent-setup\.md|"
+    r"[<{$…]|://\(|\.\.\.|localhost|127\.0\.0\.1|0\.0\.0\.0|example\.(?:com|test)|\bsbx\b|/sb-|/agent-setup\.md|"
     r"github\.com/Cerebellum-Network/plugin|raw\.githubusercontent\.com/Cerebellum-Network/plugin|"
     r"agent-gateway|inference-gateway\.[^/]+/(?:openai|anthropic|api/v1/limits)|ddc-s3-gateway\.|"
     r"developer\.[^/]+/(?:cli|access-tokens)|registry\.npmjs\.org|pypi\.org/(?:simple|pypi)|files\.pythonhosted\.org|"
