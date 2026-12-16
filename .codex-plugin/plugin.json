@@ -1,6 +1,6 @@
 {
   "name": "cere",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Build agents and apps that run on Cere: pick the shape (job, API service, live WebSocket for voice or camera), use Cere inference (chat, vision, speech, speakers), sandboxes and storage with a known framework or none, deploy with the cere CLI or Python SDK, and prove it works.",
   "author": {
     "name": "Cere Network",

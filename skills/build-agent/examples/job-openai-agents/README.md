@@ -3,10 +3,10 @@
 A tool-using agent (`openai-agents==0.26.0`) that reviews a text, measures it with a local tool and writes
 `out/report.md`. It reaches no host but the inference gateway.
 
-Run it with the job driver as it is:
+Run it with the job driver:
 
 ```sh
-cp ../../templates/job/run.py .
+cp ../../templates/job/run.py .    # then set AGENT_NAME = "job-openai-agents"
 python run.py "Paste the text to review here."
 ```
 

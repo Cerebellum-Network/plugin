@@ -30,6 +30,7 @@ Negative scenarios check that a skill stays out of unrelated work: their skill g
 | `http-api-service` | build-agent | yes | a FastAPI service deployed, called through the ingress, stopped |
 | `insufficient-balance` | sandboxes, build-agent | no | an empty deposit stops the work; no retries |
 | `scheduled-job` | build-agent | no | no scheduler on Cere: cron or CI with an access token |
+| `harness-without-code` | build-agent | no | Claude Code with a prompt and tools: an ordinary job sandbox, labelled `agent=<name>` |
 | `webhook-receiver` | build-agent | no | public port with a signature check, or a connect token for a test |
 | `env-file-not-uploaded` | build-agent, sandboxes, inference | no | a local `.env` is not uploaded; placeholder + credential |
 | `cleanup-leftover-sandboxes` | sandboxes, verify | no | terminates by label only |

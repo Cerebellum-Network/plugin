@@ -4,7 +4,8 @@ A Strands agent with one tool, served over A2A 0.3 with `A2AServer`. Its card ad
 (`PUBLIC_URL`, which the driver passes in).
 
 Put `server.py` and `requirements.txt` in `agent/`, copy the service driver and change its settings block:
-`PORT = 9000`, `HEALTH_PATH = "/.well-known/agent-card.json"`. Start-up takes about 60 s (the install).
+`AGENT_NAME = "a2a-strands"`, `PORT = 9000`, `HEALTH_PATH = "/.well-known/agent-card.json"`. Start-up takes
+about 60 s (the install).
 
 ```sh
 cp ../../templates/service/serve.py .        # then edit the settings above

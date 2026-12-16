@@ -49,7 +49,7 @@ def cere_domain() -> str:
 HERE = Path(__file__).resolve().parent
 AGENT_DIR = HERE / "agent"
 STATE = HERE / ".cere"
-APP = "fw-mastra"
+AGENT_NAME = "fw-mastra"             # label agent=<AGENT_NAME> on every run: finds them and adds up their cost
 IMAGE = "node:22-bookworm-slim"      # Node 22.21+ (or 24+) for NODE_USE_ENV_PROXY
 PORT = 4111
 HEALTH_PATH = "/health"              # Mastra answers 200 here
@@ -195,7 +195,7 @@ def up(args: argparse.Namespace) -> int:
              # fewer parallel requests, patient retries
              "NPM_CONFIG_MAXSOCKETS": "3", "NPM_CONFIG_FETCH_RETRIES": "10",
              "NPM_CONFIG_FETCH_RETRY_MINTIMEOUT": "2000", "NPM_CONFIG_FETCH_RETRY_MAXTIMEOUT": "20000"},
-        labels={"app": APP},
+        labels={"agent": AGENT_NAME},   # add others beside it: user=, run=
     )
     url = f"https://{PORT}-{sb.id}.{SANDBOX_DOMAIN}"
     ok = False

@@ -4,8 +4,9 @@ You talk in the browser; the agent transcribes each utterance with Cere speech t
 answers with `glm-5.3-flash` and sends the text back. Cere serves no text-to-speech model, so replies are text.
 
 Put `server.py`, `index.html` and `requirements.txt` in `agent/`, then copy the service driver and change its
-settings block: `PORT = 8765`, `HEALTH_PATH = "/health"`, resources `cpu=1, memory=1024, cpu_limit=2,
-memory_limit=2048`, and add `"ORT_DISABLE_TELEMETRY": "1"` to the sandbox env (Silero's onnxruntime calls home).
+settings block: `AGENT_NAME = "voice-pipecat"`, `PORT = 8765`, `HEALTH_PATH = "/health"`, resources
+`cpu=1, memory=1024, cpu_limit=2, memory_limit=2048`, and add `"ORT_DISABLE_TELEMETRY": "1"` to the sandbox env
+(Silero's onnxruntime calls home).
 
 ```sh
 cp ../../templates/service/serve.py .        # then edit the settings above

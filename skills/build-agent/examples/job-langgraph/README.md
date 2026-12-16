@@ -2,10 +2,10 @@
 
 A LangGraph agent (`create_agent`) with one tool; it answers the input and writes `/workspace/out/result.md`.
 
-Put `agent.py` and `requirements.txt` in `agent/`, then run the job driver as it is:
+Put `agent.py` and `requirements.txt` in `agent/`, then run the job driver:
 
 ```sh
-cp ../../templates/job/run.py .
+cp ../../templates/job/run.py .    # then set AGENT_NAME = "job-langgraph"
 python run.py "How many words are in 'the quick brown fox'?"
 ```
 

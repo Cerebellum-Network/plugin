@@ -44,7 +44,7 @@ cere limits                      # free sandbox slots
 | a result: a report, a file, a fix, a batch | **job**: runs to completion, then the sandbox ends | `templates/job/run.py` |
 | something other programs call: HTTP API, MCP server, A2A agent, webhook receiver | **service**: a server on a port, reached at the sandbox ingress | `templates/service/serve.py` |
 | live audio, video or a stream: voice agent, live transcript, captions, a camera to watch | **live**: a WebSocket server, same as a service | `templates/service/serve.py` |
-| "Claude Code with this prompt and these tools", no custom code | **agent definition** (experimental `cere agent run`) | docs: `/experimental/agents.md` |
+| "Claude Code with this prompt and these tools", no custom code | **job** whose command runs the harness | `templates/job/run.py`, and [references/shapes.md](references/shapes.md) "A ready-made harness" |
 
 Ambiguous? Pick the simplest shape that satisfies the request, say which you picked and why in one line, and go
 on. Details, timeouts, auth, schedules, images and webhooks per shape: [references/shapes.md](references/shapes.md).
@@ -85,7 +85,7 @@ it (a refused call is harmless but shows in the log).
 Lay it out as [references/project-layout.md](references/project-layout.md) says: `agent/` is what runs in the
 sandbox, `run.py` (job) or `serve.py` (service) is the driver that runs on the developer's machine. Copy the driver
 from `${CLAUDE_SKILL_DIR}/templates/job/run.py` or `${CLAUDE_SKILL_DIR}/templates/service/serve.py` and edit its
-settings block: `APP`, `IMAGE`, `ENTRY` or `SERVER`, `PORT`, `HEALTH_PATH`, `EGRESS`, resources and timeouts. Both
+settings block: `AGENT_NAME`, `IMAGE`, `ENTRY` or `SERVER`, `PORT`, `HEALTH_PATH`, `EGRESS`, resources and timeouts. Both
 were run on Cere as they are; change their steps only when the agent needs it (an npm install, a second port).
 
 Rules that hold for every agent:
@@ -109,6 +109,9 @@ Rules that hold for every agent:
   that call tools), or `content` comes back empty. What each model takes:
   [../inference/references/models.md](../inference/references/models.md).
 - **Pin dependency versions** that you saw install; `pip install` without pins drifts.
+- **Every sandbox of the agent is labelled `agent=<name>`**, the same name on every run. The drivers set it from
+  `AGENT_NAME`; set it yourself on any sandbox you create without them:
+  [../sandboxes/SKILL.md](../sandboxes/SKILL.md#label-every-agents-sandboxes).
 - **Every sandbox has a timeout** and the driver terminates it in a `finally`. A service gets an explicit
   `--minutes` and a `down` command.
 

@@ -16,7 +16,7 @@ missing.
 | What did it produce? | `cere sandbox get-file ID /workspace/out/<file>` (retained files, 24 h) | `sb.retained`, `sb.read_file` |
 | What did it call? | `cere egress summary --sandbox ID` (per host, per credential), `cere egress log --sandbox ID [--denied]` | `cere.egress.summary(ID)`, `cere.egress_log(ID, decision="denied")` |
 | Was the model key added by the proxy, not held by the sandbox? | the summary's `by_credential`: `ddc-inference` on N requests to the gateway; and `cere --json sandbox get ID` → `env_keys` holds no secret-looking name with a real value (values are never returned; check the driver's `env=`) | same |
-| What did it cost? | `cere usage --sandbox ID`, `cere usage summary --label app=X` (billed CPU-s and GiB-s, request + burst) | `cere.usage.summary(sandbox_id=ID)["totals"]` |
+| What did it cost? | `cere usage --sandbox ID`, `cere usage summary --label agent=X` (billed CPU-s and GiB-s, request + burst) | `cere.usage.summary(sandbox_id=ID)["totals"]` |
 | Model tokens? | from the agent's own output (`usage` of each model call); sandbox usage does not include them | |
 | Does the service answer? | the client call through `https://<port>-<id>.sbx.<domain>` with the connect token; else from inside the sandbox | `serve.py status` |
 | Anything left running? | `cere sandbox list --status running` | `cere.Sandbox.list(status="running")` |

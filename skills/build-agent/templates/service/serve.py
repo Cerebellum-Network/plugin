@@ -49,7 +49,7 @@ def cere_domain() -> str:
 HERE = Path(__file__).resolve().parent
 AGENT_DIR = HERE / "agent"
 STATE = HERE / ".cere"
-APP = "my-service"
+AGENT_NAME = "my-service"            # label agent=<AGENT_NAME> on every run: finds them and adds up their cost
 IMAGE = "python:3.12-slim"
 PORT = 8000
 HEALTH_PATH = "/health"              # a GET route the server answers 200 on
@@ -189,7 +189,7 @@ def up(args: argparse.Namespace) -> int:
         timeout=args.minutes * 60, workdir="/workspace", egress=EGRESS,
         env={"OPENAI_BASE_URL": f"https://{GATEWAY}/openai/v1", "OPENAI_API_KEY": "placeholder",
              "MODEL": args.model, "PYTHONUNBUFFERED": "1"},
-        labels={"app": APP},
+        labels={"agent": AGENT_NAME},   # add others beside it: user=, run=
     )
     url = f"https://{PORT}-{sb.id}.{SANDBOX_DOMAIN}"
     ok = False

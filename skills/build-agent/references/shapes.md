@@ -21,8 +21,8 @@ sandbox outlives a crash of the agent, and the driver can read its files before 
   (`sb.exec(..., detach=True, idempotency_key=f"{task}:{attempt}")`), follow it with `ex.stream()` from byte offsets,
   and learn it ended from `exec.exited` events (`cere events`, `cere.events`) or a webhook. The output is kept on
   the node (last 4 MiB per stream).
-- Many jobs at once (fan-out): one sandbox per item, a label per run (`run=<id>`), `cere limits` caps how many are
-  active (20 by default; a create over it is 409 `limit_active_sandboxes`), then
+- Many jobs at once (fan-out): one sandbox per item, a `run=<id>` label beside `agent=<name>`, `cere limits` caps how
+  many are active (20 by default; a create over it is 409 `limit_active_sandboxes`), then
   `cere usage summary --label run=<id>`. Keep each sandbox's model calls under the inference limits
   ([../../inference/SKILL.md](../../inference/SKILL.md)).
 
@@ -35,7 +35,7 @@ Cere has no scheduler. Run the driver from the user's cron, CI or any scheduler 
   `CERE_TOKEN` in the job's environment. The token runs sandboxes billed to the bucket: never print it.
 - If the job calls Cere's models, `ddc-inference` is the login token stored in the egress proxy and expires with
   it: re-run `cere secret set ddc-inference --from-login` after each new token (the job can do it first).
-- Label scheduled runs (`app=<name>`, `schedule=daily`) and read their cost with `cere usage summary --label ...`.
+- Add `schedule=daily` beside `agent=<name>` and read the runs' cost with `cere usage summary --label ...`.
 - Say plainly that the schedule lives outside Cere.
 
 ### Packaged as an image
@@ -45,6 +45,22 @@ container, run its image instead of installing at start: a public image works as
 `registry` secret (`cere secret set NAME --type registry --username U ...`, then `--registry-credential NAME`). The
 image must trust the egress proxy's CA (`SSL_CERT_FILE`) and have a `linux/amd64` build. Docs:
 `https://docs.<domain>/sandboxes/run-an-agent.md`.
+
+### A ready-made harness (Claude Code or another, no custom code)
+
+When the agent is "Claude Code (or another harness) with this prompt, these tools and these hosts", it is still a job:
+an ordinary sandbox whose command runs the harness. This plugin has no tested recipe for a particular harness yet, so
+say that, and prove the run like any other.
+
+- `IMAGE` is an image that has the harness; otherwise add an install step to the driver and the package registry to
+  `EGRESS`. Put the prompt and the harness's settings in `agent/`.
+- `ENTRY` is the harness's own non-interactive command. Take it, and the flags that limit its tools, from its docs or
+  `--help`; don't guess. The input is in `/workspace/input.txt`; the result must land under `/workspace/out/` (the
+  driver reports a run with nothing there as failed).
+- The model: the gateway's OpenAI- or Anthropic-compatible API with a placeholder key and the `ddc-inference` rule
+  ([../../inference/SKILL.md](../../inference/SKILL.md), "The key"). Add a rule for each host its tools call.
+- Claude Code wants 1 vCPU / 1 GiB and 2 to 3 GiB disk: raise the driver's `cpu` and `memory`, and set `disk`.
+- Docs for an agent that is an image's main command: `https://docs.<domain>/sandboxes/run-an-agent.md`.
 
 ## Service: a server on a port
 
@@ -143,10 +159,3 @@ and headers, and how to choose with the user are in `external-providers.md`.
   hosts in the rules, or use an image that has it).
 - Prove it like any job: the egress log shows the vendor host with the secret's credential added by the proxy, and
   the stored file's size and URL.
-
-## Agent definition (experimental)
-
-When the agent is "Claude Code (or another harness) with this prompt, these tools and these hosts", a
-`cere.agent/v1` JSON definition and `cere agent run -f agent.json "<input>"` need no code. The model is reached
-through `/anthropic` with the `ddc-inference` credential. Experimental: read `https://docs.<domain>/experimental/agents.md`
-before using it.
