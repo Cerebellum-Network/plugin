@@ -7,7 +7,7 @@ WebRTC's voice activity detector, and two models on Cere through the inference g
 docstring.
 
 Put `agent/` (server, page, requirements) in your project, copy the service driver, and change its settings block:
-`APP = "live-transcribe"`, `PORT = 8080`, and the gateway rule's path to the native API:
+`AGENT_NAME = "live-transcribe"`, `PORT = 8080`, and the gateway rule's path to the native API:
 
 ```python
 cere.Allow(GATEWAY, ["POST"], path_prefix="/api/v1/inference", credential=CREDENTIAL),

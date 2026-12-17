@@ -4,8 +4,8 @@ An ADK agent with one tool, served over A2A 1.0 with `to_a2a()`. Its card advert
 (`PUBLIC_URL`, which the driver passes in).
 
 Put `server.py` and `requirements.txt` in `agent/`, copy the service driver and change its settings block:
-`HEALTH_PATH = "/.well-known/agent-card.json"`, `memory_limit=1536` (the install peaks near 1 GiB). `PORT = 8000`
-fits. Start-up takes about 70 s (the install).
+`AGENT_NAME = "a2a-adk"`, `HEALTH_PATH = "/.well-known/agent-card.json"`, `memory_limit=1536` (the install
+peaks near 1 GiB). `PORT = 8000` fits. Start-up takes about 70 s (the install).
 
 ```sh
 cp ../../templates/service/serve.py .        # then edit the settings above

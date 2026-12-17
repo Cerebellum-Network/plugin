@@ -20,7 +20,7 @@ and the versions: [references/network.md](references/network.md).
 ```sh
 CERE_DOMAIN=$(cere whoami | awk '/^api/ {sub("https://(api|agent-gateway)\\.", "", $2); print $2}')   # the login's network
 GW=inference-gateway.${CERE_DOMAIN}
-ID=$(cere sandbox create --image python:3.12-slim --timeout 600 -q --label app=demo \
+ID=$(cere sandbox create --image python:3.12-slim --timeout 600 -q --label agent=demo \
   --allow pypi.org:GET:/simple/ --allow files.pythonhosted.org:GET:/packages/ \
   --allow "${GW}:POST:/openai/v1:ddc-inference")   # braces: in zsh "$GW:P..." is a modifier
 cere sandbox put $ID ./agent.py /workspace/agent.py
@@ -39,8 +39,20 @@ Python: `sb = cere.Sandbox.create(image=..., timeout=..., egress=[cere.Allow(...
 retain=cere.Retain([...]))`, `sb.write_file`, `sb.exec(...)` (`.stdout` iterates lines, `.output()`, `.wait()`),
 `sb.exec(..., detach=True)` → `Exec` (`.stream()`, `.output()`, `.wait()`), `sb.read_file`, `sb.terminate(reason=)`.
 
-Always: an explicit `--timeout`, a label (`app=<name>`) to find and bill the runs, terminate in a `finally`,
-and check `cere sandbox list --status running` at the end.
+Always: an explicit `--timeout`, the agent's label (below), terminate in a `finally`, and check
+`cere sandbox list --status running` at the end.
+
+## Label every agent's sandboxes
+
+Every sandbox that runs an agent gets the label `agent=<name>`, with the same name on every run: lower-case letters,
+digits and `-`, one name per agent. That label finds the agent's runs (`cere sandbox list --label agent=<name>`) and
+adds up their cost (`cere usage summary --label agent=<name>`).
+
+- Add other labels beside it when they help: `user=<id>`, `run=<id>`, `schedule=daily`. Repeat `--label` to filter by
+  several; all must match.
+- A plain script or a setup check is not an agent and needs no `agent` label.
+- Sandboxes started by this plugin's drivers before 0.4.0 carry `app=<name>` instead. Look for both when you clean up
+  or total an older project, and change `labels=` in its driver to `agent`.
 
 ## Pick the reference
 
@@ -63,4 +75,4 @@ and check `cere sandbox list --status running` at the end.
   Report only whether it is set.
 - **Narrow egress.** Methods and a `path_prefix` as small as the agent needs.
 - **Terminate what you create.** A sandbox bills its CPU and memory request every second it runs. Terminate only
-  sandboxes you created in this session or that carry the user's app label; never someone else's.
+  sandboxes you created in this session or that carry the label of the user's agent; never someone else's.

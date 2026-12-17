@@ -14,7 +14,7 @@ Docs (`https://docs.<domain>`, see [network.md](network.md)): `/sandboxes/run-co
 | `--timeout` / `timeout=` | seconds (CLI also `10m`, `1h`); default 300; 0 = none |
 | `--idle-timeout` / `idle_timeout=` | ends it after that long with no exec or file call |
 | `--env K=V` / `env=` | not secret: never a key |
-| `--label k=v` / `labels=` | find, filter and bill runs; `cere.` prefix is reserved |
+| `--label k=v` / `labels=` | find, filter and bill runs; an agent's sandboxes always get `agent=<name>` ([the rule](../SKILL.md#label-every-agents-sandboxes)); the `cere.` prefix is reserved, except `cere.agent` for an agent's own secrets ([egress-and-secrets.md](egress-and-secrets.md#secrets)) |
 | `--retain PATH` / `retain=cere.Retain([...], on="any", ttl_s=86400)` | files readable after the end, up to 64 MiB, 24 h by default |
 | `--idempotency-key` / `idempotency_key=` | a retried create answers the same sandbox |
 | `--workdir` | default `/workspace` |
@@ -52,7 +52,7 @@ Exit kinds: `main_exited`, `timeout`, `idle_timeout`, `oom`, `memory_reclaimed`,
 
 ## Usage and limits
 
-- `cere sandbox usage ID` (live while it runs), `cere usage --sandbox ID`, `cere usage summary --label app=X`.
+- `cere sandbox usage ID` (live while it runs), `cere usage --sandbox ID`, `cere usage summary --label agent=X`.
 - The node writes a usage record a minute and a final one up to a minute after the end; wait for it before
   summing (the job template does).
 - Billed = max(request, use) per sample: an idle sandbox costs its request.

@@ -47,7 +47,7 @@ def cere_domain() -> str:
 
 HERE = Path(__file__).resolve().parent
 AGENT_DIR = HERE / "agent"
-APP = "my-agent"                     # label app=<APP> on every sandbox, to find and bill runs
+AGENT_NAME = "my-agent"              # label agent=<AGENT_NAME> on every run: finds them and adds up their cost
 IMAGE = "python:3.12-slim"
 CERE_DOMAIN = cere_domain()          # the login's network (devnet today)
 GATEWAY = f"inference-gateway.{CERE_DOMAIN}"
@@ -161,7 +161,7 @@ def main() -> int:
         env={"OPENAI_BASE_URL": f"https://{GATEWAY}/openai/v1",
              "OPENAI_API_KEY": "placeholder",   # the egress proxy sets the real Authorization header
              "MODEL": args.model, "PYTHONUNBUFFERED": "1"},
-        labels={"app": APP},
+        labels={"agent": AGENT_NAME},   # add others beside it: user=, run=, schedule=
         retain=cere.Retain([OUT], on="any", ttl_s=86400),
     )
     reason, outputs = "job failed", {}

@@ -6,7 +6,7 @@ analysed frame, flagged when the task's event is in it. **End** gives a summary 
 FastAPI and the OpenAI-compatible chat API with `image_url` content. The wire protocol is in `server.py`'s docstring.
 
 Put `agent/` (server, page, requirements) in your project, copy the service driver, and change its settings block:
-`APP = "live-vision"`, `PORT = 8080`. The driver's gateway rule (`POST /openai/v1` with `ddc-inference`) is the one
+`AGENT_NAME = "live-vision"`, `PORT = 8080`. The driver's gateway rule (`POST /openai/v1` with `ddc-inference`) is the one
 the server needs.
 
 ```sh

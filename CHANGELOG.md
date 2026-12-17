@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.4.0
+
+- **Every sandbox that runs an agent is labelled `agent=<name>`**, the same name on every run, so its runs can be found
+  and their cost read together (`cere usage summary --label agent=<name>`). The rule is in the `sandboxes` skill. The
+  drivers set the label from `AGENT_NAME` (was `APP`, label `app=<name>`), and each example's README names its agent.
+- **Moving an older project**: a driver copied before 0.4.0 keeps working and keeps labelling `app=<name>`. To change
+  it, set `labels={"agent": ...}` in `run.py` or `serve.py`. Sandboxes that already ran keep `app=<name>`: filter by it
+  to find them or read their cost. `serve.py status`, `logs`, `token` and `down` use the sandbox id in
+  `.cere/service.json`, not the label.
+- `build-agent` no longer steers to the experimental `cere agent run`. "Claude Code with this prompt and these tools" is
+  a job: an ordinary sandbox whose command runs the harness (shapes.md, "A ready-made harness"). No harness recipe is
+  tested yet, and the page says so.
+- An agent with secrets of its own (`cere secret set --agent A`) still needs the label `cere.agent=A` beside `agent=A`:
+  that is the one the platform matches.
+- Evals: `harness-without-code`; the cleanup, schedule and issue-triage scenarios use the `agent` label.
+
 ## 0.3.0
 
 - **One plugin at the repository root.** `skills/`, `hooks/`, `evals/` and the manifests moved up from

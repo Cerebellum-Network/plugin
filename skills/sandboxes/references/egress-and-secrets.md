@@ -89,9 +89,12 @@ sandbox and is never returned by any API.
 
 - A name resolves narrowest first: the sandbox's own, then its agent's, then the bucket's.
 - Use an agent secret when one agent's runs need their own credential, apart from the bucket's (a bot's own Slack
-  or GitHub token): store it with `--agent A` and create the agent's sandboxes with the label `cere.agent=A`
-  (`cere agent run` sets it). Its rules name the plain secret name. It separates credentials; it is not access
-  control: any login of the bucket can create a sandbox with that label.
+  or GitHub token): store it with `--agent A` and create the agent's sandboxes with the label `cere.agent=A` beside
+  `agent=A`. The platform matches agent secrets on `cere.agent` only; an agent without secrets of its own doesn't need
+  that label. Its rules name the plain secret name. It separates credentials; it is not access control: any login of
+  the bucket can create a sandbox with that label.
+  <!-- Maintainers: when the deployed platform matches agent secrets on `agent=A` too, drop `cere.agent` here, in the
+  table above and in lifecycle.md's label row. -->
 - `cere secret set ddc-inference --from-login` stores the login token for the inference host. Run it again after
   each `cere login`: it expires with the login.
 - Values never go on a command line: pipe them from an environment variable the user set
@@ -114,4 +117,4 @@ sandbox and is never returned by any API.
   Bad credentials` from GitHub means the secret's value is dead (the egress log still shows it added), so tell the
   user to store it again, and fall back to unauthenticated calls for public data.
 - A vendor key (TTS, search, Slack): bucket secret if it is the developer's, sandbox secret if it is one end
-  user's. Label per-user runs (`user=<id>`) and read usage by label.
+  user's. Add a `user=<id>` label to per-user runs and read usage by label.
