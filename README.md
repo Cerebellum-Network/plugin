@@ -14,7 +14,7 @@ devnet's; other networks will have other addresses.
 Paste this into Claude Code (or Codex, Cursor, another coding agent):
 
 ```text
-Set up Cere for me: fetch and follow https://docs.compute.dev.ddcdragon.com/agent-setup.md
+Set up Cere for me: fetch and follow https://developers.cere.network/agent-setup.md
 ```
 
 The agent installs this plugin and the `cere` command, signs you in (you approve in the Developer Console with your
@@ -152,5 +152,5 @@ when a newer plugin or `cere` is out (`CERE_NO_UPDATE_CHECK=1` turns that off). 
 - The safety check catches common ways a key could reach a sandbox, not every way; the skills keep keys out by
   design.
 
-Docs: https://docs.compute.dev.ddcdragon.com. Security issues: [SECURITY.md](SECURITY.md). How to change the
+Docs: https://developers.cere.network. Security issues: [SECURITY.md](SECURITY.md). How to change the
 plugin: [AGENTS.md](AGENTS.md); review checklist: [REVIEW.md](REVIEW.md); scenarios: [evals/README.md](evals/README.md).
